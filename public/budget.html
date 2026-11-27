@@ -122,6 +122,10 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:1280px
 .grid td.tot,.grid th.tot{background:var(--surface-2);font-weight:700;padding:7px 10px;border-left:1px solid var(--line)}
 .grid tr.sect td{background:var(--bg);padding:12px 12px 6px;text-align:left;border-bottom:1px solid var(--line)}
 .grid tr.sect td .eyebrow{color:var(--gold)}
+.grid .lbl .vis{display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:0}
+.grid .lbl .vis input{width:15px;height:15px;margin:2px 0 0;flex-shrink:0;accent-color:var(--electrik);cursor:pointer}
+.grid tr.off td{opacity:.42}.grid tr.off td.lbl span{text-decoration:line-through}
+.taxtag{display:inline-block;margin-left:6px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold);border:1px solid currentColor;border-radius:4px;padding:0 5px;vertical-align:1px}
 .grid tr.sect td.lbl{background:var(--bg)}
 .grid tr.strong td{font-weight:700}
 .grid tr.strong .lbl{color:var(--fg)}
@@ -209,13 +213,13 @@ function exampleBudget(variant){
     id: uid(), hotel:'Hôtel Hemen', scenario: v8 ? '8 chambres' : '3 chambres',
     rooms: v8 ? 8 : 3, roomsN1: 3, startYear: 2026, startMonth: 8, extrasCoef: v8 ? .6 : 1,
     status:'draft', author:'', notes: v8 ? 'Scénario extension à 8 chambres : extras/nuitée ramenés à 60 % du réalisé N-1.' : 'Scénario base 3 chambres.',
-    months: to.map((t,i)=>({to:t, pm:pm[i], extras:null, closed:0, comment:'', n1:{sold:HEMEN_N1.sold[i], heb:HEMEN_N1.heb[i], tot:HEMEN_N1.tot[i]}}))
+    months: to.map((t,i)=>({to:t, pm:pm[i], extras:null, closed:0, blocked:0, comment:'', n1:{sold:HEMEN_N1.sold[i], heb:HEMEN_N1.heb[i], tot:HEMEN_N1.tot[i], blocked:0}}))
   });
 }
 function blankBudget(){
   const now = new Date();
   return normalize({id:uid(), hotel:'Nouvel établissement', scenario:'Base', rooms:20, roomsN1:20, startYear:now.getFullYear()+1, startMonth:0, extrasCoef:1, status:'draft', author:'', notes:'',
-    months: Array.from({length:12},()=>({to:.65, pm:120, extras:null, closed:0, comment:'', n1:{sold:0, heb:0, tot:0}}))});
+    months: Array.from({length:12},()=>({to:.65, pm:120, extras:null, closed:0, blocked:0, comment:'', n1:{sold:0, heb:0, tot:0, blocked:0}}))});
 }
 function uid(){ return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 function normalize(b){
@@ -227,12 +231,14 @@ function normalize(b){
     startYear: Math.round(n(b.startYear,new Date().getFullYear())), startMonth: Math.min(11,Math.max(0,Math.round(n(b.startMonth,0)))),
     extrasCoef: n(b.extrasCoef,1), status: STATUSES[b.status]?b.status:'draft', author:String(b.author||'').slice(0,80), notes:String(b.notes||'').slice(0,4000),
     updatedAt: n(b.updatedAt, Date.now()), lastEditor: b.lastEditor||'',
+    tax: b.tax==='TTC' ? 'TTC' : 'HT',                                                     // montants saisis hors taxe ou toutes taxes comprises
+    hidden: Array.isArray(b.hidden) ? b.hidden.filter(k=>typeof k==='string').slice(0,80) : [],   // lignes masquées dans le rapport PDF
     months: []
   };
   for (let i=0;i<12;i++){
     const m = (b.months||[])[i]||{}; const n1 = m.n1||{};
-    out.months.push({to:n(m.to,0), pm:n(m.pm,0), extras:(typeof m.extras==='number'&&isFinite(m.extras))?m.extras:null, closed:Math.max(0,n(m.closed,0)), comment:String(m.comment||'').slice(0,500),
-      n1:{sold:n(n1.sold,0), heb:n(n1.heb,0), tot:n(n1.tot,0)}});
+    out.months.push({to:n(m.to,0), pm:n(m.pm,0), extras:(typeof m.extras==='number'&&isFinite(m.extras))?m.extras:null, closed:Math.max(0,n(m.closed,0)), blocked:Math.max(0,n(m.blocked,0)), comment:String(m.comment||'').slice(0,500),
+      n1:{sold:n(n1.sold,0), heb:n(n1.heb,0), tot:n(n1.tot,0), blocked:Math.max(0,n(n1.blocked,0))}});
   }
   return out;
 }
@@ -246,18 +252,19 @@ function compute(b){
   const rows = per.map((p,i)=>{
     const M = b.months[i];
     const days = daysIn(p.y,p.m), daysN1 = daysIn(p.y-1,p.m);
-    const avail = Math.max(0,days-M.closed)*b.rooms;
-    const availN1 = daysN1*b.roomsN1;
+    // Chambres disponibles = (jours − fermeture) × chambres − chambres bloquées (nuitées-chambres hors service)
+    const avail = Math.max(0, Math.max(0,days-M.closed)*b.rooms - M.blocked);
+    const availN1 = Math.max(0, daysN1*b.roomsN1 - M.n1.blocked);
     const toN1 = div(M.n1.sold,availN1), pmN1 = div(M.n1.heb,M.n1.sold), extN1 = div(M.n1.tot-M.n1.heb,M.n1.sold);
     const extrasAuto = extN1*b.extrasCoef;
     const extras = M.extras==null ? extrasAuto : M.extras;
     const nights = avail*M.to, heb = nights*M.pm, ext = nights*extras, tot = heb+ext;
-    return {p, days, daysN1, closed:M.closed, avail, to:M.to, pm:M.pm, extras, extrasAuto, nights, heb, ext, tot,
+    return {p, days, daysN1, closed:M.closed, blocked:M.blocked, blockedN1:M.n1.blocked, avail, to:M.to, pm:M.pm, extras, extrasAuto, nights, heb, ext, tot,
       revpar:div(heb,avail), trevpar:div(tot,avail),
       availN1, soldN1:M.n1.sold, hebN1:M.n1.heb, totN1:M.n1.tot, toN1, pmN1, extN1, revparN1:div(M.n1.heb,availN1), trevparN1:div(M.n1.tot,availN1)};
   });
   const s = k => rows.reduce((a,r)=>a+r[k],0);
-  const T = {days:s('days'), avail:s('avail'), nights:s('nights'), heb:s('heb'), ext:s('ext'), tot:s('tot'), closed:s('closed'),
+  const T = {days:s('days'), avail:s('avail'), nights:s('nights'), heb:s('heb'), ext:s('ext'), tot:s('tot'), closed:s('closed'), blocked:s('blocked'), blockedN1:s('blockedN1'),
     availN1:s('availN1'), soldN1:s('soldN1'), hebN1:s('hebN1'), totN1:s('totN1')};
   Object.assign(T,{to:div(T.nights,T.avail), pm:div(T.heb,T.nights), extras:div(T.ext,T.nights), revpar:div(T.heb,T.avail), trevpar:div(T.tot,T.avail),
     toN1:div(T.soldN1,T.availN1), pmN1:div(T.hebN1,T.soldN1), extN1:div(T.totN1-T.hebN1,T.soldN1), revparN1:div(T.hebN1,T.availN1), trevparN1:div(T.totN1,T.availN1)});
@@ -413,6 +420,7 @@ function renderAll(){
       <div class="field"><label for="p-start">Début d'exercice</label><select class="inp" id="p-start" data-p="startMonth">${MONTHS.map((m,i)=>`<option value="${i}"${i===b.startMonth?' selected':''}>${m}</option>`).join('')}</select></div>
       <div class="field"><label for="p-year">Année de début</label><select class="inp" id="p-year" data-p="startYear">${(yrs.includes(b.startYear)?yrs:[b.startYear,...yrs]).map(y=>`<option${y===b.startYear?' selected':''}>${y}</option>`).join('')}</select></div>
       <div class="field"><label for="p-coef">Extras vs N-1</label><input class="inp num" id="p-coef" data-p="extrasCoef" inputmode="decimal" value="${F.dec(b.extrasCoef*100).replace(',0','')} %"><span class="hint">Extras/nuitée = réalisé N-1 × ce taux</span></div>
+      <div class="field"><label for="p-tax">Montants</label><select class="inp" id="p-tax" data-p="tax"><option value="HT"${b.tax==='HT'?' selected':''}>Hors taxe (HT)</option><option value="TTC"${b.tax==='TTC'?' selected':''}>Toutes taxes comprises (TTC)</option></select><span class="hint">Prix moyens et CA saisis en ${b.tax}</span></div>
       <div class="field"><label for="p-status">Statut</label><select id="p-status" data-p="status">${Object.entries(STATUSES).map(([k,v])=>`<option value="${k}"${k===b.status?' selected':''}>${v}</option>`).join('')}</select></div>
       <div class="field"><label for="p-author">Revenue manager</label><input id="p-author" data-p="author" value="${esc(b.author)}" placeholder="Nom"></div>
     </div>
@@ -436,11 +444,11 @@ function renderAll(){
   </section>
 
   <section class="panel">
-    <div class="panel-h"><h2>Budget mensuel</h2>
+    <div class="panel-h"><h2>Budget mensuel</h2><span class="hint">Cochez ou décochez les lignes à faire apparaître dans le rapport PDF.</span>
       <div class="legend"><span><span class="sw" style="background:var(--input-bg);box-shadow:inset 0 0 0 1px var(--input-line)"></span>Hypothèse budget</span><span><span class="sw" style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)"></span>Réalisé N-1</span><span><i>Italique</i> = calcul automatique</span></div>
     </div>
     <div class="grid-scroll"><table class="grid" id="grid">
-      <thead><tr><th class="lbl">Indicateur</th>${per.map(p=>`<th>${MONTHS[p.m]}<span class="yr">${p.y}</span></th>`).join('')}<th class="tot">Total</th></tr></thead>
+      <thead><tr><th class="lbl">Indicateur <span class="taxtag">montants ${b.tax}</span></th>${per.map(p=>`<th>${MONTHS[p.m]}<span class="yr">${p.y}</span></th>`).join('')}<th class="tot">Total</th></tr></thead>
       <tbody>${gridRows(b)}</tbody>
     </table></div>
   </section>
@@ -465,7 +473,8 @@ const ROWS = [
   {sect:'Capacité'},
   {k:'days', l:'Nombre de jours', f:'int', t:'sum'},
   {k:'closed', l:'Jours de fermeture', sub:'travaux, congés annuels', input:'closed', f:'int'},
-  {k:'avail', l:'Chambres disponibles', sub:'(jours − fermeture) × chambres', f:'int'},
+  {k:'blocked', l:'Chambres bloquées', sub:'nuitées-chambres hors service sur le mois', input:'blocked', f:'int'},
+  {k:'avail', l:'Chambres disponibles', sub:'(jours − fermeture) × chambres − bloquées', f:'int'},
   {sect:'Hypothèses budget'},
   {k:'to', l:"Taux d'occupation (TO)", input:'to', f:'pct', key:1},
   {k:'pm', l:'Prix moyen HEB (PM)', input:'pm', f:'eur', key:1},
@@ -479,7 +488,8 @@ const ROWS = [
   {k:'trevpar', l:'TRevPAR', sub:'CA total / chambre disponible', f:'eur2'},
   {k:'share', l:'Saisonnalité (% CA annuel)', f:'pct', tot:'100'},
   {sect:'Réalisé N-1'},
-  {k:'availN1', l:'Chambres disponibles N-1', f:'int'},
+  {k:'blockedN1', l:'Chambres bloquées N-1', sub:'nuitées-chambres hors service', input:'n1.blocked', f:'int'},
+  {k:'availN1', l:'Chambres disponibles N-1', sub:'jours × chambres N-1 − bloquées', f:'int'},
   {k:'soldN1', l:'Chambres louées N-1', input:'n1.sold', f:'int'},
   {k:'hebN1', l:'CA hébergement N-1', input:'n1.heb', f:'eur'},
   {k:'totN1', l:'CA total N-1', input:'n1.tot', f:'eur'},
@@ -508,17 +518,21 @@ function inputVal(b,i,key){
     case 'pm': return F.int(M.pm);
     case 'extras': return M.extras==null ? '' : F.dec(M.extras).replace(/,0$/,'');
     case 'closed': return M.closed ? String(M.closed) : '0';
+    case 'blocked': return F.int(M.blocked);
+    case 'n1.blocked': return F.int(M.n1.blocked);
     case 'n1.sold': return F.int(M.n1.sold);
     case 'n1.heb': return F.int(M.n1.heb);
     case 'n1.tot': return F.int(M.n1.tot);
   }
 }
+function sectKeys(sect){ const out=[]; let inS=false; ROWS.forEach(R=>{ if(R.sect){ inS = R.sect===sect; return; } if(inS) out.push(R.k); }); return out; }
 function gridRows(b){
-  let html=''; let rowIdx=0;
+  let html=''; let rowIdx=0; const hid = new Set(b.hidden||[]);
   ROWS.forEach(R=>{
-    if (R.sect){ html += `<tr class="sect"><td class="lbl"><span class="eyebrow">${R.sect}</span></td><td colspan="13"></td></tr>`; return; }
-    const cls = [R.strong?'strong':'', R.key?'key':''].join(' ');
-    html += `<tr class="${cls}"><td class="lbl">${R.l}${R.sub?`<small>${R.sub}</small>`:''}</td>`;
+    if (R.sect){ const ks=sectKeys(R.sect), on=ks.filter(k=>!hid.has(k)).length;
+      html += `<tr class="sect"><td class="lbl"><label class="vis" title="Afficher cette section dans le rapport PDF"><input type="checkbox" data-vsect="${esc(R.sect)}" ${on?'checked':''} ${on&&on<ks.length?'data-mixed="1"':''}><span class="eyebrow">${R.sect}</span></label></td><td colspan="13"></td></tr>`; return; }
+    const cls = [R.strong?'strong':'', R.key?'key':'', hid.has(R.k)?'off':''].join(' ');
+    html += `<tr class="${cls}" data-row="${R.k}"><td class="lbl"><label class="vis" title="Afficher cette ligne dans le rapport PDF"><input type="checkbox" data-v="${R.k}" ${hid.has(R.k)?'':'checked'}><span>${R.l}${R.sub?`<small>${R.sub}</small>`:''}</span></label></td>`;
     for (let i=0;i<12;i++){
       if (R.comment) html += `<td class="in"><textarea class="cmt" data-i="${i}" data-c="1" aria-label="Commentaire ${MONTHS[periodOf(b)[i].m]}">${esc(b.months[i].comment)}</textarea></td>`;
       else if (R.input) html += `<td class="in"><input class="cell${R.input.startsWith('n1')?' n1':''}" data-i="${i}" data-k="${R.input}" data-r="${rowIdx}" inputmode="decimal" aria-label="${esc(R.l)} ${MONTHS[periodOf(b)[i].m]}" value="${inputVal(b,i,R.input)}"></td>`;
@@ -536,6 +550,7 @@ function setCell(id, text, signVal){
 }
 function refresh(){
   const b = cur(); if(!b) return;
+  app.querySelectorAll('input[data-mixed]').forEach(c=>{ c.indeterminate=true; c.removeAttribute('data-mixed'); });
   const {rows,T} = compute(b);
   const Td = derive(T);
   rows.forEach((r,i)=>{
@@ -567,10 +582,10 @@ function renderKpis(T,Td){
   const el = document.getElementById('kpis'); if(!el) return;
   const k = (lead,label,val,n1txt,chip)=>`<div class="kpi${lead?' lead':''}"><span class="eyebrow">${label}</span><span class="v num">${val}</span><span class="n1 num">${n1txt}${chip}</span></div>`;
   el.innerHTML =
-    k(1,'CA total',F.eur(T.tot),'N-1 '+F.k(T.totN1),varChip(Td.dTotP)) +
-    k(0,'CA hébergement',F.eur(T.heb),'N-1 '+F.k(T.hebN1),varChip(Td.dHebP)) +
+    k(1,'CA total '+(cur()||{}).tax,F.eur(T.tot),'N-1 '+F.k(T.totN1),varChip(Td.dTotP)) +
+    k(0,'CA hébergement '+(cur()||{}).tax,F.eur(T.heb),'N-1 '+F.k(T.hebN1),varChip(Td.dHebP)) +
     k(0,"Taux d'occupation",F.pct(T.to),'N-1 '+F.pct(T.toN1),varChip(Td.dTo,true)) +
-    k(0,'Prix moyen',F.eur(T.pm),'N-1 '+F.eur(T.pmN1),varChip(Td.dPm)) +
+    k(0,'Prix moyen '+(cur()||{}).tax,F.eur(T.pm),'N-1 '+F.eur(T.pmN1),varChip(Td.dPm)) +
     k(0,'RevPAR',F.eur2(T.revpar),'N-1 '+F.eur2(T.revparN1),varChip(Td.dRev)) +
     k(0,'Nuitées',F.int(T.nights),'N-1 '+F.int(T.soldN1),varChip(pct(T.nights,T.soldN1)));
 }
@@ -614,6 +629,8 @@ function setMonthValue(b,i,key,raw){
   if (key==='to'){ const frac = String(raw).includes('%') ? v/100 : (v<=1 ? v : v/100); M.to = Math.min(1,Math.max(0,frac)); }
   else if (key==='pm') M.pm = Math.max(0,v);
   else if (key==='closed'){ M.closed = Math.max(0,Math.round(v)); }
+  else if (key==='blocked') M.blocked = Math.max(0,Math.round(v));
+  else if (key==='n1.blocked') M.n1.blocked = Math.max(0,Math.round(v));
   else if (key==='n1.sold') M.n1.sold = Math.max(0,v);
   else if (key==='n1.heb') M.n1.heb = Math.max(0,v);
   else if (key==='n1.tot') M.n1.tot = Math.max(0,v);
@@ -626,6 +643,12 @@ app.addEventListener('input', e=>{
 });
 app.addEventListener('change', e=>{
   const t=e.target, b=cur(); if(!b) return;
+  if (t.matches('input[data-v],input[data-vsect]')){   // lignes visibles ou non dans le rapport PDF
+    const keys = t.dataset.v ? [t.dataset.v] : sectKeys(t.dataset.vsect), hid = new Set(b.hidden||[]);
+    keys.forEach(k=>{ if(t.checked) hid.delete(k); else hid.add(k); }); b.hidden=[...hid]; persist(b);
+    keys.forEach(k=>{ const tr=app.querySelector(`tr[data-row="${k}"]`); if(tr){ tr.classList.toggle('off',!t.checked); const c=tr.querySelector('input[data-v]'); if(c) c.checked=t.checked; } });
+    app.querySelectorAll('input[data-vsect]').forEach(c=>{ const ks=sectKeys(c.dataset.vsect), on=ks.filter(k=>!hid.has(k)).length; c.checked=on>0; c.indeterminate=on>0&&on<ks.length; });
+    return; }
   if (t.matches('input.cell')) t.value = inputVal(b,+t.dataset.i,t.dataset.k);
   else if (t.dataset.p) applyParam(b,t,true);
 });
@@ -633,6 +656,7 @@ function applyParam(b,t,commit){
   const p = t.dataset.p;
   if (['hotel','scenario','author','notes'].includes(p)){ b[p]=t.value; persist(b); if(commit&&(p==='hotel'||p==='scenario')){ renderSelect(); const h=app.querySelector('h1'); if(h) h.innerHTML = esc(b.hotel)+(b.scenario?` <em>· ${esc(b.scenario)}</em>`:''); } return; }
   if (p==='status'){ b.status=t.value; persist(b); refresh(); return; }
+  if (p==='tax'){ if(!commit) return; b.tax = t.value==='TTC'?'TTC':'HT'; persist(b); renderAll(); return; }
   if (p==='startMonth'||p==='startYear'){ if(!commit) return; const nv=parseInt(t.value,10);
     if (p==='startMonth' && nv!==b.startMonth){ const shift=(nv-b.startMonth+12)%12; const old=b.months.slice(); b.months=old.map((_,i)=>old[(i+shift)%12]); }
     b[p]=nv; persist(b); renderAll(); return; }
@@ -781,7 +805,7 @@ async function buildXLSX(b){
   const TC = 'N';
   ws.columns = [{width:34}, ...Array(12).fill({width:12.5}), {width:14}];
   // Title
-  ws.mergeCells('A1:N1'); ws.getCell('A1').value = `${b.hotel}${b.scenario?' · '+b.scenario:''} — Budget prévisionnel ${exerciseLabel(b)}`;
+  ws.mergeCells('A1:N1'); ws.getCell('A1').value = `${b.hotel}${b.scenario?' · '+b.scenario:''} — Budget prévisionnel ${exerciseLabel(b)} (montants ${b.tax})`;
   ws.getCell('A1').font={name:'Calibri',size:16,bold:true,color:{argb:'FFFFFFFF'}}; ws.getCell('A1').fill={type:'pattern',pattern:'solid',fgColor:{argb:INK}}; ws.getRow(1).height=30; ws.getCell('A1').alignment={vertical:'middle',indent:1};
   ws.mergeCells('A2:N2'); ws.getCell('A2').value = `Lewys · Revenue management  |  ${b.rooms} chambres budget, ${b.roomsN1} chambres N-1  |  ${periodLabel(b)}  |  Statut : ${STATUSES[b.status]}${b.author?'  |  '+b.author:''}  |  Édité le ${new Date().toLocaleDateString('fr-FR')}`;
   ws.getCell('A2').font={size:10,color:{argb:'FFD9B68E'}}; ws.getCell('A2').fill={type:'pattern',pattern:'solid',fgColor:{argb:INK}}; ws.getCell('A2').alignment={indent:1};
@@ -789,7 +813,7 @@ async function buildXLSX(b){
   const ps = wb.addWorksheet('Paramètres',{views:[{showGridLines:false}]});
   ps.columns=[{width:34},{width:18},{width:60}];
   ps.addRow(['Paramètre','Valeur','Note']).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:INK}};});
-  [['Établissement',b.hotel,''],['Scénario',b.scenario,''],['Chambres (budget)',b.rooms,'Utilisé pour les chambres disponibles du budget'],['Chambres (N-1)',b.roomsN1,'Utilisé pour les chambres disponibles N-1'],['Taux extras vs N-1',b.extrasCoef,'Extras par nuitée budget = extras par nuitée N-1 × taux'],['Début d\'exercice',MONTHS[b.startMonth]+' '+b.startYear,''],['Statut',STATUSES[b.status],''],['Revenue manager',b.author,''],['Hypothèses',b.notes,'']].forEach(r=>ps.addRow(r));
+  [['Établissement',b.hotel,''],['Scénario',b.scenario,''],['Chambres (budget)',b.rooms,'Utilisé pour les chambres disponibles du budget'],['Chambres (N-1)',b.roomsN1,'Utilisé pour les chambres disponibles N-1'],['Taux extras vs N-1',b.extrasCoef,'Extras par nuitée budget = extras par nuitée N-1 × taux'],['Début d\'exercice',MONTHS[b.startMonth]+' '+b.startYear,''],['Montants',b.tax==='TTC'?'TTC (toutes taxes comprises)':'HT (hors taxe)','Prix moyens et chiffres d’affaires'],['Statut',STATUSES[b.status],''],['Revenue manager',b.author,''],['Hypothèses',b.notes,'']].forEach(r=>ps.addRow(r));
   ps.getCell('B6').numFmt='0%'; ['B4','B5','B6'].forEach(a=>{ps.getCell(a).font={bold:true,color:{argb:ELEC}};ps.getCell(a).fill={type:'pattern',pattern:'solid',fgColor:{argb:LAV}};});
   ps.getCell('B10').alignment={wrapText:true,vertical:'top'}; ps.mergeCells('B10:C10'); ps.getRow(10).height=60;
   const P = {rooms:"'Paramètres'!$B$4", roomsN1:"'Paramètres'!$B$5", coef:"'Paramètres'!$B$6"};
@@ -813,7 +837,8 @@ async function buildXLSX(b){
   sect('Capacité');
   addRow('days','Nombre de jours',i=>rows[i].days,sum,INT);
   addRow('closed','Jours de fermeture',i=>b.months[i].closed,sum,INT,{input:1});
-  addRow('avail','Chambres disponibles',(i,c)=>f(`(${c}${R.days}-${c}${R.closed})*${P.rooms}`),sum,INT);
+  addRow('blocked','Chambres bloquées (nuitées-chambres)',i=>b.months[i].blocked,sum,INT,{input:1});
+  addRow('avail','Chambres disponibles',(i,c)=>f(`MAX(0,(${c}${R.days}-${c}${R.closed})*${P.rooms}-${c}${R.blocked})`),sum,INT);
   sect('Hypothèses budget');
   addRow('to',"Taux d'occupation (TO)",i=>b.months[i].to,()=>null,PCT,{input:1});
   addRow('pm','Prix moyen HEB (PM)',i=>b.months[i].pm,()=>null,EUR,{input:1});
@@ -829,7 +854,8 @@ async function buildXLSX(b){
   addRow('share','Saisonnalité (% CA annuel)',(i,c)=>f(`IFERROR(${c}${R.tot}/$N$${R.tot},0)`),sum,PCT);
   sect('Réalisé N-1');
   addRow('daysN1','Nombre de jours N-1',i=>rows[i].daysN1,sum,INT);
-  addRow('availN1','Chambres disponibles N-1',(i,c)=>f(`${c}${R.daysN1}*${P.roomsN1}`),sum,INT);
+  addRow('blockedN1','Chambres bloquées N-1 (nuitées-chambres)',i=>b.months[i].n1.blocked,sum,INT,{input:1,n1:1});
+  addRow('availN1','Chambres disponibles N-1',(i,c)=>f(`MAX(0,${c}${R.daysN1}*${P.roomsN1}-${c}${R.blockedN1})`),sum,INT);
   addRow('soldN1','Chambres louées N-1',i=>b.months[i].n1.sold,sum,INT,{input:1,n1:1});
   addRow('hebN1','CA hébergement N-1',i=>b.months[i].n1.heb,sum,EUR,{input:1,n1:1});
   addRow('totN1','CA total N-1',i=>b.months[i].n1.tot,sum,EUR,{input:1,n1:1});
@@ -887,12 +913,12 @@ async function buildPDF(b){
     doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(12);
     doc.text(`${b.hotel}${b.scenario?' · '+b.scenario:''}`, W-M, 9, {align:'right'});
     doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(217,182,142);
-    doc.text(`Budget prévisionnel ${exerciseLabel(b)} · ${periodLabel(b)} · ${STATUSES[b.status]}`, W-M, 14.5, {align:'right'});
+    doc.text(`Budget prévisionnel ${exerciseLabel(b)} · ${periodLabel(b)} · Montants ${b.tax} · ${STATUSES[b.status]}`, W-M, 14.5, {align:'right'});
   };
   let logoPng=null; try{ logoPng = await svgToPng(LOGO_SVG, 622, 198); }catch(e){}
   header();
   // KPI boxes
-  const kp = [['CA total',F.eur(T.tot),Td.dTotP,0],['CA hébergement',F.eur(T.heb),Td.dHebP,0],["Taux d'occupation",F.pct(T.to),Td.dTo,1],['Prix moyen',F.eur(T.pm),Td.dPm,0],['RevPAR',F.eur2(T.revpar),Td.dRev,0],['Nuitées',F.int(T.nights),pct(T.nights,T.soldN1),0]];
+  const kp = [['CA total '+b.tax,F.eur(T.tot),Td.dTotP,0],['CA hébergement '+b.tax,F.eur(T.heb),Td.dHebP,0],["Taux d'occupation",F.pct(T.to),Td.dTo,1],['Prix moyen '+b.tax,F.eur(T.pm),Td.dPm,0],['RevPAR',F.eur2(T.revpar),Td.dRev,0],['Nuitées',F.int(T.nights),pct(T.nights,T.soldN1),0]];
   const bw=(W-2*M-5*4)/6; let y=25;
   kp.forEach((k,i)=>{ const x=M+i*(bw+4); const lead=i===0;
     doc.setFillColor(...(lead?elec:[244,243,250])); doc.roundedRect(x,y,bw,19,2,2,'F');
@@ -905,16 +931,17 @@ async function buildPDF(b){
   doc.setTextColor(...muted); doc.setFontSize(8);
   doc.text(hasN1 ? `${b.rooms} chambres budget · ${b.roomsN1} chambres N-1 · Extras/nuitée = ${F.dec(b.extrasCoef*100)} % du N-1${b.author?' · Revenue manager : '+b.author:''}` : `${b.rooms} chambres${b.author?' · Revenue manager : '+b.author:''}`, M, y);
   // Table
-  const head = [['Indicateur',...rows.map(r=>`${MSHORT[r.p.m]} ${String(r.p.y).slice(2)}`),'Total']];
+  const head = [['Indicateur (montants '+b.tax+')',...rows.map(r=>`${MSHORT[r.p.m]} ${String(r.p.y).slice(2)}`),'Total']];
   const body = []; const meta=[];
   const N1_SECTS = ['Réalisé N-1','Écarts vs N-1']; let skipSect = false;
   const noExtras = !(isFinite(T.ext) && Math.abs(T.ext) > 0.0001);
+  const hiddenRows = new Set(b.hidden||[]);
   const blank = t => { t = String(t==null?'':t).trim(); return t==='' || /^[–—-]$/.test(t) || /NaN|Infinity|undefined/.test(t); };
   const dropLastEmptySect = () => { if (body.length && meta[meta.length-1]===null){ body.pop(); meta.pop(); } };   // un titre de section resté sans ligne
   out.forEach(o=>{
     if (o.sect==='Commentaires') return;
     if (o.sect){ dropLastEmptySect(); skipSect = !hasN1 && N1_SECTS.includes(o.sect); if (skipSect) return; body.push([{content:o.sect.toUpperCase(), colSpan:14, styles:{textColor:gold, fontStyle:'bold', fontSize:6.8, fillColor:[255,255,255], cellPadding:{top:1.4,bottom:0.4,left:1.5}}}]); meta.push(null); return; }
-    if (o.comment || skipSect) return;
+    if (o.comment || skipSect || hiddenRows.has(o.k)) return;   // ligne décochée dans le tableau
     const fmt = v => F[o.f](v).replace(' €','€');
     const line = [...o.cells.map(fmt), fmt(o.total)];
     if (line.every(blank)) return;                                  // ligne entièrement vide : on ne l'imprime pas
@@ -942,7 +969,7 @@ async function buildPDF(b){
   doc.setFontSize(8); doc.setFont('helvetica','normal');
   legend.forEach(([t,c])=>{ doc.setFillColor(c); doc.rect(lx,ly-2.6,3,3,'F'); doc.setTextColor(...muted); doc.text(t,lx+4.5,ly); lx+=32; });
   ly += 9;
-  const cm = b.months.map((m,i)=>m.comment?`${MONTHS[rows[i].p.m]} ${rows[i].p.y} : ${m.comment}`:null).filter(Boolean);
+  const cm = hiddenRows.has('comment') ? [] : b.months.map((m,i)=>m.comment?`${MONTHS[rows[i].p.m]} ${rows[i].p.y} : ${m.comment}`:null).filter(Boolean);
   if (b.notes || cm.length){
     doc.setTextColor(...ink); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('Hypothèses et commentaires', M, ly); ly+=5;
     doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...ink);
