@@ -52,7 +52,7 @@ const Shell = {
     document.getElementById('sideNav').innerHTML =
       link('#/', 'home', 'Accueil', todo ? '<i class="side-dot" title="Heures du jour à saisir"></i>' : '') +
       `<button class="side-link" id="sideMira">${ic('spark')}<span>Mira</span><em class="side-tag">IA</em></button>` +
-      link('#/infos', 'calendar', 'Infos & agenda') + link('#/presse', 'news', 'Revue de presse') +
+      link('#/infos', 'calendar', 'Infos & agenda') + (typeof Espace !== 'undefined' ? Espace.sideLinks(link, hash) : '') + link('#/presse', 'news', 'Revue de presse') +
       link('#/mails', 'mail', 'Mails', MailMod.count() ? `<em class="side-n" title="Mails en attente de réponse">${MailMod.count()}</em>` : '') +
       `<a class="side-link ${hash === '#/slack' || (hash.startsWith('#/slack') && !SlackMod.unread.some(u => hash === '#/slack/' + u.id)) ? 'on' : ''}" href="#/slack"><i class="side-ico"><img src="${APP_ICON.slack}" alt=""></i><span>Slack</span>${SlackMod.count() ? `<em class="side-n" title="Messages non lus">${SlackMod.count()}</em>` : ''}</a>` +
       SlackMod.unread.slice(0, 6).map(u => `<a class="side-link side-sub" href="#/slack/${u.id}" title="${esc(plainMd(u.messages[u.messages.length - 1].text).slice(0, 120))}"><i class="side-bul"></i><span>${u.kind === 'im' || u.kind === 'mpim' ? '' : '# '}${esc(u.name)}</span><em class="side-n">${u.messages.length}${u.more ? '+' : ''}</em></a>`).join('') +

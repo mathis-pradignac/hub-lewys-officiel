@@ -190,6 +190,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
 }
 </style>
 <link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="hub-espace.css">
 </head>
 <body>
 
@@ -287,6 +288,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
 <script src="hub-modules.js"></script>
 <script src="hub-apps.js"></script>
 <script src="hub-mail.js"></script>
+<script src="hub-espace.js"></script>
+<script src="hub-espace-db.js"></script>
 
 <script>
 /* =========================================================
@@ -898,13 +901,15 @@ function route(){
   }
   Shell.onRoute();
   if(tool && !DriveModule.handles(tool)){ showViewer(tool); return }
-  hideViewer(); window.scrollTo(0,0);
+  hideViewer(); if(!((h[0]==='espace'||h[0]==='perso') && Espace.cur && Espace.cur.id===(decodeURIComponent(h[1]||'')||Espace.defaultPage(h[0]==='espace'?'shared':'me')) && document.getElementById('esPage'))) window.scrollTo(0,0);
   if(tool){ document.title=tool.name+' · Lewys Hub'; DriveModule.render(tool) }
   else if(h[0]==='admin'){ renderAdmin(h[1]); if(Remote.on) Remote.freshen().then(ch=>{ const n=location.hash.replace(/^#\/?/,'').split('/'); if(ch && n[0]==='admin' && !$('#modalSlot').innerHTML) renderAdmin(n[1]) }) }
   else if(h[0]==='infos'){ document.title='Infos & agenda · Lewys Hub'; Infos.renderPage() }
   else if(h[0]==='mails'){ document.title='Mails · Lewys Hub'; MailMod.renderPage(h[1]) }
   else if(h[0]==='slack'){ document.title='Slack · Lewys Hub'; SlackMod.renderPage(h[1]) }
   else if(h[0]==='presse'){ document.title='Revue de presse · Lewys Hub'; Press.renderPage() }
+  else if(h[0]==='espace'){ Espace.route('shared', h.slice(1)); return }
+  else if(h[0]==='perso'){ Espace.route('me', h.slice(1)); return }
   else renderHome();
 }
 window.addEventListener('hashchange',route);
