@@ -2,7 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { createApi, memoryKv } from './netlify/lib/core.mjs';
 const api = createApi(memoryKv()), root = path.resolve('public'), port = +process.env.PORT || 8888;
-const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json' };
+const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.mjs':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json' };
 http.createServer(async (req, res) => {
   if(req.url.startsWith('/api/')){
     const chunks = []; for await (const c of req) chunks.push(c);
