@@ -8,6 +8,7 @@
    ========================================================= */
 import crypto from 'node:crypto';
 import suiviSeed from './seed-suivi.mjs';
+import { espaceApi } from './espace.mjs';
 
 const ROLES = ['Administrateur', 'Revenue manager', 'Commercial', 'Communication'];
 const APPS = ['budget', 'groupes', 'audit'];
@@ -86,6 +87,9 @@ export function createApi(kv, opts = {}){
   const needAdmin = u => { if(!isAdmin(u)) throw new HttpError(403, 'Réservé à l’administrateur.') };
   const pubUser = u => pick(u, ['id', 'login', 'name', 'title', 'role', 'photo', 'mustChange']);
   const pubHub = (h, me) => Object.assign({}, h, { users:h.users.map(pubUser), tools:isAdmin(me) ? h.tools : (h.tools || []).filter(t => (t.roles || []).includes(me.role)) });
+
+  /* Espace LEWYS (pages partagées) et espaces personnels : voir espace.mjs */
+  const espace = espaceApi({ getv, update, json, HttpError, isAdmin, hub });
 
   async function fullState(me){
     const h = await hub(), tr = await getv('tracking', {}), su = await suivi(), notes = await getv('notes/' + me.id, []);
@@ -378,6 +382,7 @@ export function createApi(kv, opts = {}){
     { const r = await appsRoutes(me, parts, m, url, body); if(r) return r }
 
     if(a === 'state' && m === 'GET') return json(await fullState(me));
+    if(a === 'espace') return espace(me, parts, m, url, body);
 
     if(a === 'hub' && m === 'PUT'){
       needAdmin(me); const inc = (await body()).hub || {};
