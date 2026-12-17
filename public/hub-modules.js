@@ -1,5 +1,5 @@
 /* =========================================================
-   LEWYS HUB — Modules : structure, Suivi client, Tracking,
+   LEWYS HUB — Modules : structure (barre, lanceur), liaison compta,
    Infos & agenda, Revue de presse, Drive, réglages
    ========================================================= */
 
@@ -30,195 +30,174 @@ const fmtH = h => (Math.round(h * 100) / 100).toLocaleString('fr-FR') + ' h';
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /* =========================================================
-   STRUCTURE (menu latéral, en-têtes, boutons flottants)
+   STRUCTURE : barre supérieure, lanceur d'applications, menus
    ========================================================= */
+const Launcher = {
+  /* toutes les applications visibles par la personne connectée */
+  apps(){
+    const out = [], T = typeof Temps !== 'undefined' ? Temps : null;
+    const b = (id, name, desc, href, icon, cat, extra) => out.push(Object.assign({ id, name, desc, href, icon, cat }, extra || {}));
+    b('infos', 'Infos & agenda', 'Agenda, mails à traiter, notes', '#/infos', 'calendar', 'Au quotidien');
+    b('mails', 'Mails', 'Votre messagerie Gmail', '#/mails', 'mail', 'Au quotidien', { n:MailMod.count() });
+    b('slack', 'Slack', 'Conversations de l’équipe', '#/slack', 'sms', 'Au quotidien', { n:SlackMod.count() });
+    if(typeof Espace !== 'undefined'){ b('espace', 'Espace LEWYS', 'Pages partagées, fiches hôtels', '#/espace', 'book', 'Au quotidien'); b('perso', 'Mon espace', 'Vos pages et tableaux privés', '#/perso', 'board', 'Au quotidien') }
+    b('presse', 'Revue de presse', 'L’actualité utile au métier', '#/presse', 'news', 'Au quotidien');
+    b('mira', 'Mira', 'Assistante IA (Claude)', null, 'spark', 'Au quotidien', { action:() => Mira.open(), color:'#B28958' });
+    if(T && T.canUse()) b('temps', 'Temps & rentabilité', T.full() ? 'Saisie, profils clients, rentabilité' : 'Saisie de vos heures', '#/temps', 'temps', 'Revenue Management', { n:T.todoCount() });
+    visibleTools().forEach(t => out.push({ id:'t' + t.id, name:t.name, desc:t.desc || domainOf(safeUrl(t.url) || ''), href:t.mode === 'tab' ? safeUrl(t.url) : '#/outil/' + t.id, ext:t.mode === 'tab', tool:t, cat:t.category || 'Autres' }));
+    if(isAdmin()) b('admin', 'Administration', 'Comptes, sécurité, outils', '#/admin', 'settings', 'Réglages');
+    return out;
+  },
+  cats(list){ const order = VOLETS.map(v => v.name); return [...new Set([...order, ...list.map(a => a.cat)])].filter(c => list.some(a => a.cat === c)) },
+  tile(a, sel){
+    const v = voletOf(a.cat), color = a.color || v.color, fg = a.color ? '#fff' : v.fg;
+    const glyph = a.tool ? toolGlyph(a.tool) : a.img ? `<img src="${esc(a.img)}" alt="">` : ic(a.icon);
+    const brand = a.img || (a.tool && !(a.tool.icon || '').startsWith('svg:'));
+    const attrs = a.ext ? `href="${esc(a.href)}" target="_blank" rel="noopener"` : a.href ? `href="${esc(a.href)}"` : 'href="#"';
+    return `<a class="tile ${sel ? 'sel' : ''}" ${attrs} data-app="${esc(a.id)}" title="${esc(a.name + (a.desc ? ' — ' + a.desc : '') + (a.ext ? ' (nouvel onglet)' : ''))}">
+      <span class="t-ico ${brand ? 'brand' : ''}" style="--tc:${color};--tf:${fg}">${glyph}</span><b>${esc(a.name)}</b>${a.ext ? `<span class="t-ext">${ic('ext')}</span>` : ''}${a.n ? `<em class="t-n">${a.n > 99 ? '99+' : a.n}</em>` : ''}</a>`;
+  },
+  paint(el, input){
+    if(!el) return;
+    const all = this.apps(), q = input ? norm(input.value) : '';
+    const list = q ? all.filter(a => norm(a.name + ' ' + (a.desc || '') + ' ' + a.cat).includes(q)) : all;
+    el.innerHTML = list.length ? this.cats(list).map(c => `<div class="l-cat"><h2>${esc(c)}</h2><div class="tiles">${list.filter(a => a.cat === c).map((a, i) => this.tile(a, q && a === list[0])).join('')}</div></div>`).join('')
+      : `<div class="tiles-empty">Aucune application ne correspond à « ${esc(input.value)} ».</div>`;
+    el.querySelectorAll('[data-app]').forEach(t => t.onclick = e => { const a = all.find(x => x.id === t.dataset.app); if(!a) return;
+      if(a.action){ e.preventDefault(); this.close(); a.action() } else if(a.ext){ this.close() } else this.close() });
+    if(input && !input._wired){ input._wired = true;
+      input.oninput = () => this.paint(el, input);
+      input.onkeydown = e => { if(e.key === 'Enter'){ const f = el.querySelector('.tile'); if(f){ e.preventDefault(); f.click() } } if(e.key === 'Escape'){ input.value = ''; this.paint(el, input); input.blur() } };
+    }
+  },
+  isOpen(){ return !document.getElementById('launcher').hidden },
+  open(){
+    const L = document.getElementById('launcher'); Shell.menu(null);
+    L.innerHTML = `<div class="l-top"><h2>Applications</h2><label class="app-search">${ic('search')}<input id="lnQ" type="search" placeholder="Rechercher une application…" autocomplete="off" aria-label="Rechercher une application"></label></div><div class="launch-card" id="lnApps"></div>`;
+    L.hidden = false; document.getElementById('navApps').classList.add('on');
+    this.paint(document.getElementById('lnApps'), document.getElementById('lnQ'));
+    setTimeout(() => document.getElementById('lnQ').focus(), 30);
+    L.onclick = e => { if(e.target === L) this.close() };
+  },
+  close(){ const L = document.getElementById('launcher'); if(!L || L.hidden) return; L.hidden = true; L.innerHTML = ''; document.getElementById('navApps').classList.remove('on') },
+  toggle(){ const home = !location.hash.replace(/^#\/?/, ''); if(home && !this.isOpen()){ const q = document.getElementById('appQ'); if(q) q.focus(); return } this.isOpen() ? this.close() : this.open() }
+};
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 const Shell = {
   start(){
-    Mira.load(); Tracking.dismissed = false; this.refresh();
-    clearInterval(this._t); let n = 0; this._t = setInterval(() => { Tracking.check(); if(Remote.on && ++n % 2 === 0) Remote.pull(); if(n % 5 === 0 && !location.hash.startsWith('#/mails')) MailMod.refreshCount() }, 60000);
-    Suivi.ensure().then(() => { if(!location.hash.replace(/^#\/?/, '')) Tracking.renderHome(); setTimeout(() => Tracking.check(), 600) });
-    document.getElementById('fabMira').onclick = () => Mira.toggle();
-    document.getElementById('burger').onclick = () => document.getElementById('side').classList.toggle('open');
-    document.getElementById('navConnex').onclick = () => Connexions.open();
+    Mira.load(); this.refresh();
+    clearInterval(this._t); let n = 0; this._t = setInterval(() => { Temps.remindCheck(); if(Remote.on && ++n % 2 === 0) Remote.pull(); if(n % 5 === 0 && !location.hash.startsWith('#/mails')) MailMod.refreshCount() }, 60000);
+    setTimeout(() => Temps.remindCheck(), 1500);
+    const $id = i => document.getElementById(i);
+    $id('navApps').onclick = () => Launcher.toggle();
+    $id('navMira').onclick = () => { this.menu(null); Mira.toggle() };
+    $id('navBell').onclick = e => { e.stopPropagation(); this.menu(this.open === 'bell' ? null : 'bell') };
+    $id('navUser').onclick = e => { e.stopPropagation(); this.menu(this.open === 'user' ? null : 'user') };
+    if(!this._wired){ this._wired = true;
+      document.addEventListener('mousedown', e => { if(this.open && !e.target.closest('.dropdown,#navBell,#navUser')) this.menu(null) });
+      document.addEventListener('keydown', e => {
+        if(e.key === 'Escape'){ if(this.open) this.menu(null); else if(Launcher.isOpen()) Launcher.close() }
+        if(e.key === '/' && ME && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable && !document.getElementById('modalSlot').innerHTML){
+          e.preventDefault(); const q = document.getElementById('appQ'); if(q && !Launcher.isOpen()) q.focus(); else Launcher.open() }
+      });
+      ComptaLink.listen();
+    }
     SlackMod.start(); MailMod.threads = null; MailMod.st = null; setTimeout(() => MailMod.refreshCount(), 2500);
   },
-  stop(){ clearInterval(this._t); SlackMod.stop(); Mira.close(); if(Mira.ctl) Mira.ctl.abort() },
+  stop(){ clearInterval(this._t); SlackMod.stop(); Mira.close(); if(Mira.ctl) Mira.ctl.abort(); this.menu(null); Launcher.close() },
+  /* application affichée : nom, pictogramme, menu propre */
+  current(){
+    const h = location.hash.replace(/^#\/?/, '').split('/'), k = h[0];
+    if(k === 'outil'){ const t = DB.tools.find(x => x.id === h[1]); if(t) return { name:t.name, glyph:toolGlyph(t),
+      menu:`<a href="${esc(safeUrl(t.url) || '#')}" target="_blank" rel="noopener">${ic('ext')} Ouvrir dans un onglet</a><button type="button" id="navReload">${ic('refresh')} Recharger</button>` } }
+    if(k === 'temps' && typeof Temps !== 'undefined') return { name:'Temps & rentabilité', glyph:ic('temps'), menu:Temps.navMenu(h[1]) };
+    const named = { infos:['Infos & agenda', 'calendar'], mails:['Mails', 'mail'], slack:['Slack', null], presse:['Revue de presse', 'news'], espace:['Espace LEWYS', 'book'], perso:['Mon espace', 'board'], admin:['Administration', 'settings'], notion:['Notion', null] }[k];
+    if(named) return { name:named[0], glyph:named[1] ? ic(named[1]) : `<img src="${esc(APP_ICON[k] || '')}" alt="">`, menu:'' };
+    return { name:'Accueil', glyph:ic('home'), menu:'' };
+  },
+  todo(){ const items = []; const T = typeof Temps !== 'undefined' ? Temps : null;
+    if(T && T.todoCount()) items.push({ href:'#/temps', icon:'temps', label:T.todoLabel(), em:'à faire', cls:'warn' });
+    if(MailMod.count()) items.push({ href:'#/mails', icon:'mail', label:'Mails en attente de réponse', em:MailMod.count() });
+    SlackMod.unread.slice(0, 6).forEach(u => items.push({ href:'#/slack/' + u.id, img:APP_ICON.slack, label:(u.kind === 'im' || u.kind === 'mpim' ? '' : '# ') + u.name, em:u.messages.length + (u.more ? '+' : '') }));
+    return items },
   refresh(){
     if(!ME) return;
-    const hash = location.hash || '#/', tools = visibleTools();
-    const link = (href, icon, label, extra = '') => `<a class="side-link ${hash === href || (href !== '#/' && hash.startsWith(href)) ? 'on' : ''}" href="${href}">${ic(icon)}<span>${label}</span>${extra}</a>`;
-    const cats = [...new Set([...VOLETS.map(v => v.name), ...tools.map(t => t.category || 'Autres')])].filter(c => tools.some(t => (t.category || 'Autres') === c));
-    const todo = Tracking.applies() && Tracking.isWorkday(new Date()) && !Tracking.filled(Tracking.dayKey(new Date()));
-    document.getElementById('sideNav').innerHTML =
-      link('#/', 'home', 'Accueil', todo ? '<i class="side-dot" title="Heures du jour à saisir"></i>' : '') +
-      `<button class="side-link" id="sideMira">${ic('spark')}<span>Mira</span><em class="side-tag">IA</em></button>` +
-      link('#/infos', 'calendar', 'Infos & agenda') + (typeof Espace !== 'undefined' ? Espace.sideLinks(link, hash) : '') + link('#/presse', 'news', 'Revue de presse') +
-      link('#/mails', 'mail', 'Mails', MailMod.count() ? `<em class="side-n" title="Mails en attente de réponse">${MailMod.count()}</em>` : '') +
-      `<a class="side-link ${hash === '#/slack' || (hash.startsWith('#/slack') && !SlackMod.unread.some(u => hash === '#/slack/' + u.id)) ? 'on' : ''}" href="#/slack"><i class="side-ico"><img src="${APP_ICON.slack}" alt=""></i><span>Slack</span>${SlackMod.count() ? `<em class="side-n" title="Messages non lus">${SlackMod.count()}</em>` : ''}</a>` +
-      SlackMod.unread.slice(0, 6).map(u => `<a class="side-link side-sub" href="#/slack/${u.id}" title="${esc(plainMd(u.messages[u.messages.length - 1].text).slice(0, 120))}"><i class="side-bul"></i><span>${u.kind === 'im' || u.kind === 'mpim' ? '' : '# '}${esc(u.name)}</span><em class="side-n">${u.messages.length}${u.more ? '+' : ''}</em></a>`).join('') +
-      cats.map(c => `<div class="side-cat" style="--vc:${voletOf(c).color === '#1D1D1B' ? '#fff' : voletOf(c).color === '#3721CA' ? '#ADB7F9' : '#D9B68E'}">${esc(c)}</div>` +
-        tools.filter(t => (t.category || 'Autres') === c).map(t => t.mode === 'tab'
-          ? `<a class="side-link tool" href="${esc(safeUrl(t.url) || '#')}" target="_blank" rel="noopener"><i class="side-ico">${toolGlyph(t)}</i><span>${esc(t.name)}</span><em class="side-ext">${ic('ext')}</em></a>`
-          : `<a class="side-link tool ${hash === '#/outil/' + t.id ? 'on' : ''}" href="#/outil/${t.id}"><i class="side-ico">${toolGlyph(t)}</i><span>${esc(t.name)}</span></a>`).join('')).join('');
-    document.getElementById('sideMira').onclick = () => Mira.open();
-    document.getElementById('sideMe').innerHTML = `${avatarHTML(ME, 'mini-av')}<span><b>${esc(ME.name)}</b><small>${esc(ME.role)}</small></span>`;
+    const $id = i => document.getElementById(i), cur = this.current();
+    $id('navApp').innerHTML = `<i>${cur.glyph}</i><b>${esc(cur.name)}</b>`;
+    $id('navMenu').innerHTML = cur.menu || '';
+    const rl = $id('navReload'); if(rl) rl.onclick = () => reloadTool();
+    if(typeof Temps !== 'undefined') Temps.wireNav && Temps.wireNav();
+    $id('navMira').innerHTML = `${ic('spark')}<span>Mira</span>`;
+    const todo = this.todo(), n = todo.reduce((s, x) => s + (typeof x.em === 'number' ? x.em : 1), 0);
+    $id('navBell').innerHTML = `${ic('bell')}<em class="nav-badge">${n ? (n > 99 ? '99+' : n) : ''}</em>`;
+    $id('navUser').innerHTML = avatarHTML(ME, 'mini-av');
     const c = Claude.connected(), g = Google.ready();
-    document.getElementById('connDots').innerHTML = `<i class="${c ? 'ok' : ''}" title="Claude ${c ? 'connecté' : 'non connecté'}"></i><i class="${g ? 'ok' : Google.linked() ? 'warn' : ''}" title="Google ${g ? 'connecté' : 'non connecté'}"></i>`;
-    document.getElementById('fabHome').classList.toggle('hidden', hash === '#/' || hash === '' || hash === '#');
-    const mp = document.getElementById('mira'); if(mp.classList.contains('open') && !Mira.busy) Mira.render();
+    $id('connDots').innerHTML = `<i class="${c ? 'ok' : ''}" title="Claude ${c ? 'connecté' : 'non connecté'}"></i><i class="${g ? 'ok' : Google.linked() ? 'warn' : ''}" title="Google ${g ? 'connecté' : 'non connecté'}"></i>`;
+    if(this.open) this.menu(this.open, true);
+    if(Launcher.isOpen()) Launcher.paint(document.getElementById('lnApps'), document.getElementById('lnQ'));
+    const mp = $id('mira'); if(mp.classList.contains('open') && !Mira.busy) Mira.render();
   },
-  onRoute(){ this.refresh(); document.getElementById('side').classList.remove('open'); if(typeof DriveModule !== 'undefined') DriveModule.openFile = null },
-  head(eyebrow, title, sub, actions){
-    document.getElementById('heroSlot').innerHTML = `<div class="wrap mod-head"><div><div class="eyebrow" style="color:var(--sable)">${esc(eyebrow)}</div><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div><div class="mod-actions">${actions || ''}</div></div>`;
-  },
-  beforeView(t){ return /^suivi-client\.html/.test(t.url) ? Suivi.sso() : Promise.resolve() }
-};
-
-/* =========================================================
-   SUIVI CLIENT — pont avec le module (mêmes données)
-   ========================================================= */
-const Suivi = {
-  KEY:'lewys.pilotage.v1',
-  data(){ try{ return JSON.parse(localStorage.getItem(this.KEY)) }catch(e){ return null } },
-  write(d){ try{ localStorage.setItem(this.KEY, JSON.stringify(d)) }catch(e){} if(Remote.on) return Remote.putSuivi(d).catch(e => toast('Suivi client non enregistré : ' + e.message)) },
-  ensure(){ // première utilisation : laisse le module créer ses données de départ
-    if(this.data() || Remote.on) return Promise.resolve();
-    return new Promise(res => {
-      const f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'suivi-client.html'; let n = 0;
-      const t = setInterval(() => { if(this.data() || ++n > 50){ clearInterval(t); f.remove(); res() } }, 100);
-      document.body.appendChild(f);
-    });
-  },
-  user(d){
-    d = d || this.data(); if(!d || !ME) return null;
-    const lg = ME.login.toLowerCase(), fn = firstName(ME.name).toLowerCase();
-    return d.users.find(u => u.hubId === ME.id) || d.users.find(u => String(u.login).toLowerCase() === lg) || d.users.find(u => String(u.name).toLowerCase() === fn) || null;
-  },
-  ensureUser(){
-    const d = this.data(); if(!d || !ME) return null; let u = this.user(d);
-    if(!u){ u = { id:'hub' + ME.id, hubId:ME.id, name:firstName(ME.name) || ME.name, login:ME.login, role:ME.title || ME.role, isAdmin:isAdmin(), cost:25, capacity:30, skills:{ y:3, r:3, t:3 }, active:true, salt:'', pwd:'', mustChange:false }; d.users.push(u); this._w = this.write(d) }
-    else if(u.hubId !== ME.id){ u.hubId = ME.id; this._w = this.write(d) }
-    return u;
-  },
-  sso(){ const u = this.ensureUser(); const w = this._w; this._w = null; try{ if(u){ sessionStorage.setItem('lewys.pilotage.session', u.id); sessionStorage.setItem('lewys.hub.sso', '1') } }catch(e){} return Promise.resolve(w) },
-  hotels(){ const d = this.data(); return d ? d.hotels.filter(h => h.status !== 'Inactif') : [] },
-  hotelName(id){ const h = this.hotels().find(x => x.id === id); return h ? h.name : id },
-  reloadIfOpen(){ const t = PageReader.current(); if(t && /^suivi-client\.html/.test(t.url)){ const f = document.getElementById('viewerFrame'); try{ f.contentWindow.location.reload() }catch(e){} } }
-};
-
-/* =========================================================
-   TRACKING — heures du jour par hôtel
-   ========================================================= */
-const Tracking = {
-  dismissed:false, day:null,
-  dayKey(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') },
-  weekKey(d){ const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
-    const y = t.getUTCFullYear(), ys = new Date(Date.UTC(y, 0, 1)); return y + '-W' + String(Math.ceil(((t - ys) / 864e5 + 1) / 7)).padStart(2, '0') },
-  k(day){ return day + '|' + ME.id },
-  get(day){ return ((DB && DB.tracking) || {})[this.k(day)] || null },
-  filled(day){ const e = this.get(day); return !!(e && (e.none || e.lines.some(l => l.h > 0))) },
-  total(day){ const e = this.get(day); return e ? e.lines.reduce((s, l) => s + l.h, 0) : 0 },
-  applies(){ return !!ME && (DB.trackingRoles || ['Revenue manager']).includes(ME.role) },
-  visible(){ return !!ME && (this.applies() || isAdmin()) },
-  isWorkday(d){ const g = d.getDay(); return g >= 1 && g <= 5 },
-  monday(d){ const m = new Date(d); m.setHours(12, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m },
-  save(day, lines, none){
-    DB.tracking = DB.tracking || {};
-    lines = lines.filter(l => l.hotelId && l.h > 0);
-    DB.tracking[this.k(day)] = { lines, none: !!none && !lines.length, ts:Date.now() };
-    if(Remote.on) Remote.putTracking(day, DB.tracking[this.k(day)]); else save();
-    this.sync(day);
-  },
-  /* Remonte les heures dans le Suivi client : total de la semaine par hôtel */
-  sync(day){
-    if(!Suivi.ensureUser()) return;
-    const d = Suivi.data(), su = Suivi.user(d), date = new Date(day + 'T12:00:00'), wk = this.weekKey(date), mon = this.monday(date);
-    const sums = {}, notes = {}; let done = 0;
-    for(let i = 0; i < 7; i++){
-      const dd = new Date(mon); dd.setDate(mon.getDate() + i); const e = this.get(this.dayKey(dd)); if(!e) continue;
-      if(i < 5 && (e.none || e.lines.length)) done++;
-      e.lines.forEach(l => { sums[l.hotelId] = (sums[l.hotelId] || 0) + l.h; if(l.note) (notes[l.hotelId] = notes[l.hotelId] || []).push(l.note) });
+  menu(which, keep){
+    const U = document.getElementById('ddUser'), B = document.getElementById('ddBell');
+    this.open = which || null; U.hidden = which !== 'user'; B.hidden = which !== 'bell';
+    document.getElementById('navUser').classList.toggle('on', which === 'user'); document.getElementById('navBell').classList.toggle('on', which === 'bell');
+    if(which === 'user'){
+      const sec = Remote.security, on = (ME.mfaOn || []).length;
+      U.innerHTML = `<div class="dd-head">${avatarHTML(ME, 'mini-av')}<div><b>${esc(ME.name)}</b><small>${esc(ME.title && ME.title !== ME.role ? ME.title + ' · ' + ME.role : ME.role)}</small></div></div>
+        <button class="dd-item" data-dd="profile">${ic('user')} Mon profil</button>
+        ${Remote.on ? `<button class="dd-item" data-dd="security">${ic('shield')} Sécurité du compte <em class="${on ? 'ok' : 'warn'}">${on ? 'activée' : 'à activer'}</em></button>` : ''}
+        <button class="dd-item" data-dd="conn">${ic('plug')} Mes connexions <em class="${Claude.connected() && Google.ready() ? 'ok' : 'warn'}">${[Claude.connected() ? 'Claude' : '', Google.ready() ? 'Google' : ''].filter(Boolean).join(' · ') || 'à relier'}</em></button>
+        ${isAdmin() ? `<a class="dd-item" href="#/admin">${ic('settings')} Administration</a>` : ''}
+        <div class="dd-sep"></div><button class="dd-item" data-dd="logout">${ic('logout')} Déconnexion</button>`;
+      U.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { const k = b.dataset.dd; this.menu(null);
+        if(k === 'profile') openProfile(false); else if(k === 'security') Auth.securityModal(); else if(k === 'conn') Connexions.open(); else if(k === 'logout') logout() });
+      U.querySelectorAll('a.dd-item').forEach(a => a.onclick = () => this.menu(null));
     }
-    Object.keys(d.entries).forEach(k => { const q = k.split('|'), e = d.entries[k];
-      if(q[0] === wk && q[2] === su.id && e.src === 'hub' && !sums[q[1]]){ if(e.tk){ e.h = 0 } else delete d.entries[k] } });
-    Object.keys(sums).forEach(hid => { const k = wk + '|' + hid + '|' + su.id, e = d.entries[k] || { h:0, tk:0, note:'' };
-      e.h = Math.round(sums[hid] * 100) / 100; e.src = 'hub'; e.ts = new Date().toISOString(); e.by = su.id;
-      if(notes[hid]) e.note = [...new Set(notes[hid])].join(' · ').slice(0, 300); d.entries[k] = e });
-    Promise.resolve(Suivi.write(d)).then(() => Suivi.reloadIfOpen());
+    if(which === 'bell'){
+      const items = this.todo();
+      B.innerHTML = `<div class="dd-title">À traiter</div>` + (items.length ? items.map(x => `<a class="dd-item" href="${esc(x.href)}">${x.img ? `<img src="${esc(x.img)}" alt="" style="width:17px;height:17px">` : ic(x.icon)}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.label)}</span><em class="${x.cls || ''}">${esc(String(x.em))}</em></a>`).join('')
+        : `<div class="dd-empty">Rien de nouveau pour le moment.</div>`);
+      B.querySelectorAll('a').forEach(a => a.onclick = () => this.menu(null));
+    }
   },
-  rows(day){
-    const su = Suivi.user(), hotels = Suivi.hotels(), e = this.get(day), saved = {};
-    (e ? e.lines : []).forEach(l => saved[l.hotelId] = l);
-    const mine = hotels.filter(h => su && h.rm === su.id), ids = new Set(mine.map(h => h.id));
-    const extra = Object.keys(saved).filter(id => !ids.has(id)).map(id => hotels.find(h => h.id === id) || { id, name:id });
-    return [...mine, ...extra].map(h => ({ id:h.id, name:h.name, city:h.city || '', h:saved[h.id] ? saved[h.id].h : '', note:saved[h.id] ? saved[h.id].note || '' : '' }));
+  onRoute(){ this.menu(null); Launcher.close(); this.refresh(); if(typeof DriveModule !== 'undefined') DriveModule.openFile = null },
+  head(eyebrow, title, sub, actions){
+    document.getElementById('heroSlot').innerHTML = `<div class="wrap mod-head"><div><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div><div class="mod-actions">${actions || ''}</div></div>`;
   },
-  formHTML(day){
-    const rows = this.rows(day), e = this.get(day), hotels = Suivi.hotels();
-    if(!hotels.length) return `<div class="empty">Aucun hôtel dans le Suivi client pour le moment.</div>`;
-    const row = r => `<div class="tk-row" data-h="${esc(r.id)}"><div class="tk-name"><b>${esc(r.name)}</b><small>${esc(r.city)}</small></div>
-      <div class="tk-hours"><button type="button" data-step="-0.5" aria-label="Moins">−</button><input type="number" min="0" max="24" step="0.25" inputmode="decimal" value="${r.h}" placeholder="0" aria-label="Heures"><button type="button" data-step="0.5" aria-label="Plus">+</button></div>
-      <input class="tk-note" type="text" maxlength="120" value="${esc(r.note)}" placeholder="Note (facultatif)"></div>`;
-    return `<form class="tk-form">
-      <div class="tk-rows">${rows.map(row).join('') || '<p class="note" style="margin:0">Aucun hôtel ne vous est attribué dans le Suivi client. Ajoutez ceux sur lesquels vous avez travaillé.</p>'}</div>
-      <div class="tk-add"><select class="input"><option value="">+ Ajouter un autre hôtel…</option>${hotels.filter(h => !rows.some(r => r.id === h.id)).map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select></div>
-      <div class="tk-foot"><label class="tk-none"><input type="checkbox" ${e && e.none ? 'checked' : ''}> Aucune heure client ce jour (congé, interne…)</label>
-        <span class="tk-total">Total : <b>0 h</b></span><button class="btn">Enregistrer mes heures</button></div></form>`;
-  },
-  bind(root, day, onSaved){
-    const form = root.querySelector('.tk-form'); if(!form) return;
-    const total = () => { let s = 0; form.querySelectorAll('.tk-hours input').forEach(i => s += parseFloat(i.value) || 0); form.querySelector('.tk-total b').textContent = fmtH(s); return s };
-    const wire = scope => { scope.querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const i = b.parentNode.querySelector('input'); i.value = Math.max(0, Math.min(24, (parseFloat(i.value) || 0) + parseFloat(b.dataset.step))) || ''; total() });
-      scope.querySelectorAll('.tk-hours input').forEach(i => i.oninput = total) };
-    wire(form); total();
-    const sel = form.querySelector('.tk-add select');
-    sel.onchange = () => { const h = Suivi.hotels().find(x => x.id === sel.value); if(!h) return;
-      const div = document.createElement('div'); div.innerHTML = `<div class="tk-row" data-h="${esc(h.id)}"><div class="tk-name"><b>${esc(h.name)}</b><small>${esc(h.city || '')}</small></div><div class="tk-hours"><button type="button" data-step="-0.5">−</button><input type="number" min="0" max="24" step="0.25" inputmode="decimal" placeholder="0"><button type="button" data-step="0.5">+</button></div><input class="tk-note" type="text" maxlength="120" placeholder="Note (facultatif)"></div>`;
-      const r = div.firstChild; form.querySelector('.tk-rows').appendChild(r); wire(r); sel.querySelector(`option[value="${CSS.escape(h.id)}"]`).remove(); sel.value = ''; r.querySelector('input').focus() };
-    form.onsubmit = ev => { ev.preventDefault();
-      const lines = [...form.querySelectorAll('.tk-row')].map(r => ({ hotelId:r.dataset.h, h:Math.round((parseFloat(r.querySelector('.tk-hours input').value) || 0) * 100) / 100, note:r.querySelector('.tk-note').value.trim() }));
-      const none = form.querySelector('.tk-none input').checked;
-      if(!lines.some(l => l.h > 0) && !none){ toast('Saisissez au moins une heure, ou cochez « Aucune heure client ».'); return }
-      this.save(day, lines, none); toast('Heures enregistrées et remontées dans le Suivi client'); onSaved && onSaved() };
-  },
-  weekChips(sel){
-    const mon = this.monday(new Date()), today = new Date();
-    return ['L', 'M', 'M', 'J', 'V'].map((l, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); const k = this.dayKey(d), fut = d > today && !sameDay(d, today);
-      return `<button type="button" class="tk-day ${this.filled(k) ? 'ok' : fut ? 'fut' : 'miss'} ${k === sel ? 'sel' : ''}" data-day="${k}" ${fut ? 'disabled' : ''} title="${d.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' })}${this.filled(k) ? ' — ' + fmtH(this.total(k)) : ''}">${l}</button>` }).join('');
-  },
-  renderHome(){
-    const el = document.getElementById('homeTracking'); if(!el) return;
-    if(!this.visible()){ el.innerHTML = ''; return }
-    const today = this.dayKey(new Date()); const day = this.day || today; const done = this.filled(day);
-    const label = day === today ? 'aujourd’hui' : new Date(day + 'T12:00:00').toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
-    const e = this.get(day);
-    el.innerHTML = `<div class="card tk ${done ? 'done' : ''}">
-      <div class="sec-head"><div><div class="eyebrow">Suivi du temps</div><h2>Mes heures ${day === today ? 'du jour' : ''}</h2></div><div class="tk-week" title="Votre semaine">${this.weekChips(day)}</div></div>
-      ${done && !this.editing ? `<div class="tk-done"><span class="tk-check">${ic('check')}</span><div><b>${e.none ? 'Aucune heure client' : fmtH(this.total(day)) + ' sur ' + e.lines.length + ' hôtel' + (e.lines.length > 1 ? 's' : '')}</b> — ${esc(label)}<small>${e.none ? 'Journée notée sans heure client.' : esc(e.lines.map(l => Suivi.hotelName(l.hotelId) + ' ' + fmtH(l.h)).join(' · '))}</small></div><button class="btn ghost sm" id="tkEdit">Modifier</button></div>`
-      : `${day !== today ? `<p class="note" style="margin:0 0 10px">Saisie pour <b>${esc(label)}</b>.</p>` : ''}${this.formHTML(day)}`}
-      <p class="tk-hint">${ic('clock')} Les heures alimentent automatiquement la rentabilité de chaque client dans le Suivi client.</p></div>`;
-    el.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { this.day = b.dataset.day; this.editing = false; this.renderHome() });
-    const ed = document.getElementById('tkEdit'); if(ed) ed.onclick = () => { this.editing = true; this.renderHome() };
-    this.bind(el, day, () => { this.editing = false; this.renderHome(); Shell.refresh() });
-  },
-  popup(){
-    const today = this.dayKey(new Date());
-    openModal(`<button class="modal-x" id="tkX" aria-label="Fermer">${ic('x')}</button><div class="eyebrow">Suivi du temps · ${new Date().toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' })}</div>
-      <h2>Vos heures du jour</h2><p class="note">Il est plus de 17 h 15 et vos heures ne sont pas encore saisies. Deux minutes suffisent : indiquez le temps passé sur chaque hôtel.</p>${this.formHTML(today)}`);
-    const slot = document.getElementById('modalSlot'); slot.querySelector('.modal').classList.add('wide');
-    const bye = () => { this.dismissed = true; closeModal() };
-    document.getElementById('tkX').onclick = bye;
-    slot.querySelector('.modal-bg').addEventListener('mousedown', e => { if(e.target.classList.contains('modal-bg')) this.dismissed = true });
-    this.bind(slot, today, () => { closeModal(); this.renderHome(); Shell.refresh() });
-  },
-  check(){
-    const now = new Date();
-    if(!ME || !this.applies() || this.dismissed || !this.isWorkday(now)) return;
-    if(now.getHours() * 60 + now.getMinutes() < 17 * 60 + 15) return;
-    if(this.filled(this.dayKey(now)) || !Suivi.data()) return;
-    if(document.getElementById('modalSlot').innerHTML) return; // une autre fenêtre est ouverte : on réessaie dans une minute
-    this.popup();
+  beforeView(){ return Promise.resolve() }
+};
+
+/* =========================================================
+   PILOTAGE COMPTABLE — dialogue avec l'application affichée dans le Hub
+   - connexion automatique : l'application demande un jeton, le Hub le fournit (serveur du Hub, secret partagé) ;
+   - mise à jour des données comptables : la rentabilité est recalculée.
+   ========================================================= */
+const ComptaLink = {
+  origin(){ const u = (Remote.compta && Remote.compta.url) || COMPTA_URL_DEFAULT; try{ return new URL(u).origin }catch(e){ return '' } },
+  listen(){
+    window.addEventListener('message', async e => {
+      const d = e.data; if(!d || typeof d.type !== 'string' || !d.type.startsWith('lewys-compta:')) return;
+      if(e.origin !== this.origin()) return;
+      const fr = document.getElementById('viewerFrame');
+      if(fr && e.source === fr.contentWindow) fr.dataset.ready = '1';
+      document.getElementById('embedHint').classList.add('hidden');
+      if(d.type === 'lewys-compta:sso-request'){
+        let out; try{ out = Object.assign({ type:'lewys-hub:sso' }, await Remote.req('POST', '/compta/sso', {})) }catch(x){ out = { type:'lewys-hub:sso', error:x.message } }
+        try{ e.source.postMessage(out, e.origin) }catch(x){}
+      }
+      if(d.type === 'lewys-compta:update' && typeof Temps !== 'undefined') Temps.comptaChanged();
+    });
   }
+};
+
+/* Repères de dates partagés par les modules (ex-« Tracking ») */
+const Tracking = {
+  dayKey(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') },
+  monday(d){ const m = new Date(d); m.setHours(12, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m },
+  isWorkday(d){ const g = d.getDay(); return g >= 1 && g <= 5 },
+  visible(){ return typeof Temps !== 'undefined' && Temps.canUse() },
+  filled(day){ return typeof Temps !== 'undefined' && Temps.filled(day) }
 };
 
 /* =========================================================
@@ -523,7 +502,7 @@ window.DriveModule = DriveModule;
    ADMINISTRATION — Connexions & suivi du temps
    ========================================================= */
 function adminConnexions(){
-  const P = document.getElementById('adminPanel'), roles = DB.trackingRoles || ['Revenue manager'], origin = /^https?:/.test(location.protocol) ? location.origin : 'https://votre-hub.netlify.app';
+  const P = document.getElementById('adminPanel'), origin = /^https?:/.test(location.protocol) ? location.origin : 'https://votre-hub.netlify.app';
   P.innerHTML = `<h2 style="font-size:20px">Connexion Google de l’équipe</h2>
     <p class="note">Pour que chaque personne puisse relier son compte Google (Gmail, Drive, Agenda), le Hub a besoin d’un identifiant Google, à créer une seule fois.</p>
     <label class="lbl">Identifiant client Google (OAuth Client ID)</label>
@@ -537,17 +516,16 @@ function adminConnexions(){
     <p class="note lock" style="margin-top:14px">${ic('lock')} <span>Drive et Agenda sont en lecture seule. Pour Gmail, le Hub demande le droit de gérer les mails (lire, rédiger, envoyer, classer, mettre à la corbeille) : il ne sert que lorsque la personne clique elle-même. Mira ne peut rien envoyer, modifier ni supprimer.</span></p>
 
     <h2 style="font-size:20px;margin-top:28px">Claude</h2>
-    <p class="note">Chaque personne relie son propre Claude depuis « Mes connexions » (en bas du menu), avec sa clé API personnelle. Rien à régler ici.</p>
+    <p class="note">Chaque personne relie son propre Claude depuis « Mes connexions » (menu de son compte, en haut à droite), avec sa clé API personnelle. Rien à régler ici.</p>
 
-    <h2 style="font-size:20px;margin-top:28px">Suivi du temps</h2>
-    <p class="note">Rôles qui doivent saisir leurs heures chaque jour. Passé 17 h 15, un rappel s’affiche à chaque connexion tant que les heures du jour ne sont pas saisies (du lundi au vendredi).</p>
-    <div style="display:flex;gap:18px;flex-wrap:wrap">${ROLES.map(r => `<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" class="trRole" value="${r}" ${roles.includes(r) ? 'checked' : ''}>${r}</label>`).join('')}</div>
-    <h3 style="font-size:15px;margin:22px 0 8px">Saisie de la semaine</h3><div class="scroll-x" id="trTable"></div><div id="adminApps"></div>`;
+    <h2 style="font-size:20px;margin-top:28px">Pilotage comptable</h2>
+    <p class="note">Le Hub affiche l’application <b>${esc((Remote.compta && Remote.compta.url) || COMPTA_URL_DEFAULT)}</b> et y lit les paiements clients pour calculer la rentabilité (Temps & rentabilité). État de la liaison : <b>${Remote.compta && Remote.compta.linked ? 'configurée' : 'à configurer'}</b>.</p>
+    <details class="howto" ${Remote.compta && Remote.compta.linked ? '' : 'open'}><summary>Relier le Hub au Pilotage comptable (5 minutes)</summary><ol>
+      <li>Choisissez un secret d’au moins 24 caractères (par exemple généré par un gestionnaire de mots de passe).</li>
+      <li>Sur app.netlify.com, projet <b>du Hub</b> → Project configuration → Environment variables : ajoutez <code>HUB_COMPTA_SECRET</code> = ce secret (et <code>COMPTA_URL</code> si l’adresse de la compta n’est pas comptalewys.netlify.app).</li>
+      <li>Projet <b>du Pilotage comptable</b> : ajoutez la même variable <code>HUB_COMPTA_SECRET</code>, puis vérifiez que l’adresse du Hub (<code>${esc(origin)}</code>) figure dans <code>frame-ancestors</code> de son fichier <code>netlify.toml</code>.</li>
+      <li>Redéployez les deux sites. Chaque personne autorisée doit avoir un compte dans le Pilotage comptable avec le même identifiant que dans le Hub (ou l’identifiant indiqué dans Équipe & accès) : elle y est alors connectée automatiquement.</li></ol></details>
+    <div id="adminApps"></div>`;
   adminApps();
   document.getElementById('gSave').onclick = () => { DB.googleClientId = document.getElementById('gId').value.trim(); save(); toast('Identifiant Google enregistré') };
-  P.querySelectorAll('.trRole').forEach(c => c.onchange = () => { DB.trackingRoles = [...P.querySelectorAll('.trRole:checked')].map(x => x.value); save(); toast('Rôles mis à jour'); Shell.refresh() });
-  const mon = Tracking.monday(new Date()), days = [0, 1, 2, 3, 4].map(i => { const d = new Date(mon); d.setDate(mon.getDate() + i); return d }), tr = DB.tracking || {};
-  const who = DB.users.filter(u => (DB.trackingRoles || ['Revenue manager']).includes(u.role));
-  document.getElementById('trTable').innerHTML = who.length ? `<table class="t"><thead><tr><th>Personne</th>${days.map(d => `<th class="c">${d.toLocaleDateString('fr-FR', { weekday:'short', day:'numeric' })}</th>`).join('')}<th class="c">Total</th></tr></thead><tbody>${who.map(u => { let tot = 0;
-    return `<tr><td><b style="color:var(--nuit)">${esc(u.name)}</b></td>${days.map(d => { const e = tr[Tracking.dayKey(d) + '|' + u.id], h = e ? e.lines.reduce((s, l) => s + l.h, 0) : 0; tot += h; return `<td class="c">${e ? (e.none ? '—' : fmtH(h)) : d > new Date() ? '' : '<span style="color:var(--danger)">à saisir</span>'}</td>` }).join('')}<td class="c"><b>${fmtH(tot)}</b></td></tr>` }).join('')}</tbody></table>` : '<p class="note">Aucun compte n’a encore l’un de ces rôles.</p>';
 }

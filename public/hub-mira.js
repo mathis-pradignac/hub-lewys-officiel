@@ -213,7 +213,7 @@ const googleFileId = u => { const m = String(u || '').match(/\/(?:d|folders)\/([
    ========================================================= */
 const PageReader = {
   current(){ const m = location.hash.match(/^#\/outil\/([^/]+)/); return m ? DB.tools.find(t => t.id === m[1]) : null },
-  title(){ const t = this.current(); if(t) return t.name; const h = location.hash; return /^#\/mails/.test(h) ? 'Mails' : /^#\/slack/.test(h) ? 'Slack' : /^#\/notion/.test(h) ? 'Notion' : /presse/.test(h) ? 'Revue de presse' : /^#\/espace/.test(h) ? 'Espace LEWYS (pages partagées)' : /^#\/perso/.test(h) ? 'Mon espace (pages privées)' : /infos/.test(h) ? 'Infos & agenda' : /admin/.test(h) ? 'Administration' : 'Accueil du Hub' },
+  title(){ const t = this.current(); if(t) return t.name; const h = location.hash; return /^#\/mails/.test(h) ? 'Mails' : /^#\/slack/.test(h) ? 'Slack' : /^#\/notion/.test(h) ? 'Notion' : /presse/.test(h) ? 'Revue de presse' : /^#\/espace/.test(h) ? 'Espace LEWYS (pages partagées)' : /^#\/perso/.test(h) ? 'Mon espace (pages privées)' : /infos/.test(h) ? 'Infos & agenda' : /^#\/temps/.test(h) ? 'Temps & rentabilité' : /admin/.test(h) ? 'Administration' : 'Accueil du Hub' },
   bridge(frame){ // applications Lewys hébergées ailleurs : elles peuvent répondre si elles intègrent le petit script « hub-bridge.js »
     return new Promise(res => {
       const id = 'r' + Date.now(); const on = e => { if(e.source === frame.contentWindow && e.data && e.data.lewysHub === 'page' && e.data.id === id){ done(e.data.text) } };
@@ -252,7 +252,7 @@ const Mira = {
     { name:'drive_rechercher', description:'Recherche des fichiers dans le Google Drive de l’utilisateur par mots-clés, dans le nom ou le contenu (lecture seule).', input_schema:{ type:'object', properties:{ mots_cles:{ type:'string' } }, required:['mots_cles'] } },
     { name:'drive_lire', description:'Lit le contenu d’un fichier Drive (Docs, Sheets, Slides, Excel, CSV, texte) à partir de son id (lecture seule).', input_schema:{ type:'object', properties:{ id:{ type:'string' } }, required:['id'] } },
     { name:'agenda_lister', description:'Liste les rendez-vous de l’agenda Google entre deux dates (lecture seule). Dates au format AAAA-MM-JJ.', input_schema:{ type:'object', properties:{ debut:{ type:'string' }, fin:{ type:'string' } }, required:['debut','fin'] } },
-    { name:'hub_donnees', description:'Données internes du Hub Lewys. type = "clients" (portefeuille d’hôtels, RM attitré, honoraires, heures saisies), "heures" (heures saisies par l’utilisateur ces 14 derniers jours), "presse" (derniers articles de la revue de presse), "notes" (infos à ne pas oublier).', input_schema:{ type:'object', properties:{ type:{ type:'string', enum:['clients','heures','presse','notes'] } }, required:['type'] } },
+    { name:'hub_donnees', description:'Données internes du Hub Lewys. type = "clients" (portefeuille d’hôtels, équipe, heures saisies sur 90 jours, et pour les personnes autorisées : honoraires, chiffre d’affaires encaissé et marge), "heures" (heures saisies par l’utilisateur ces 14 derniers jours, avec ce qui a été fait), "presse" (derniers articles de la revue de presse), "notes" (infos à ne pas oublier).', input_schema:{ type:'object', properties:{ type:{ type:'string', enum:['clients','heures','presse','notes'] } }, required:['type'] } },
     { name:'noter_info', description:'Ajoute une note dans le module « Infos & agenda » du Hub de l’utilisateur (rappel, info à ne pas oublier). C’est la seule chose que tu peux écrire, et uniquement dans le Hub. Echeance facultative au format AAAA-MM-JJ.', input_schema:{ type:'object', properties:{ texte:{ type:'string' }, echeance:{ type:'string' } }, required:['texte'] } }
   ],
   LABELS: { lire_page_courante:'Lecture de la page…', gmail_rechercher:'Recherche dans vos e-mails…', gmail_lire:'Lecture d’un e-mail…', drive_rechercher:'Recherche dans le Drive…', drive_lire:'Lecture d’un document…', agenda_lister:'Consultation de l’agenda…', hub_donnees:'Consultation des données du Hub…', noter_info:'Ajout d’une note…', web_search:'Recherche sur le web…' },
@@ -286,13 +286,10 @@ Style : français, direct, concret, orienté action. Réponses courtes par défa
     }
     return 'Outil inconnu.';
   },
-  hubData(type){
+  async hubData(type){
     if(type === 'notes') return Infos.notes().filter(n => !n.done);
     if(type === 'presse') return Press.load().items.slice(0, 40).map(i => ({ titre:i.title, source:i.source, date:new Date(i.date).toISOString().slice(0, 10), impact:i.impact, resume:i.desc, lien:i.link }));
-    if(type === 'heures'){ const out = {}; for(let i = 0; i < 14; i++){ const d = Tracking.dayKey(new Date(Date.now() - i * 864e5)); const e = Tracking.get(d); if(e) out[d] = e.none ? 'Aucune heure client' : e.lines.map(l => ({ hotel:Suivi.hotelName(l.hotelId), heures:l.h, note:l.note })) } return out }
-    if(type === 'clients'){ const d = Suivi.data(); if(!d) return 'Aucune donnée client pour le moment.';
-      const hrs = {}; Object.keys(d.entries || {}).forEach(k => { const q = k.split('|'); hrs[q[1]] = (hrs[q[1]] || 0) + (+d.entries[k].h || 0) });
-      return d.hotels.map(h => ({ hotel:h.name, ville:h.city, chambres:h.rooms, groupe:h.group, rm:(d.users.find(u => u.id === h.rm) || {}).name || h.rm, phase:h.phase, statut:h.status, honorairesFixesMois:h.fixe, heuresEstimeesMois:h.estHours, heuresSaisiesTotal:Math.round((hrs[h.id] || 0) * 10) / 10, pms:h.pms, distribution:h.distrib, notes:h.notes })) }
+    if(type === 'heures' || type === 'clients') return Temps.forMira(type);
     return 'Type inconnu.';
   },
 
@@ -424,7 +421,6 @@ const Connexions = {
 window.LewysHubBridge = {
   /* Modules intégrés : en ligne, ils enregistrent sur le serveur du Hub */
   online(){ return Remote.on && !!ME },
-  suivi:{ load:() => Remote.getSuivi(), save:d => Remote.putSuivi(d).catch(e => { toast('Suivi client non enregistré : ' + e.message) }) },
   claudeFor(app){
     const fr = document.getElementById('viewerFrame'), tool = fr.dataset.tool, alive = () => !!ME && fr.dataset.tool === tool;
     const db = Remote.on ? Remote.db(app, alive) : null, self = this;

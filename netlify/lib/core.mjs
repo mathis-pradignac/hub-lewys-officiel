@@ -9,13 +9,15 @@
 import crypto from 'node:crypto';
 import suiviSeed from './seed-suivi.mjs';
 import { espaceApi } from './espace.mjs';
+import { tempsApi } from './temps.mjs';
+import * as MFA from './mfa.mjs';
 
 const ROLES = ['Administrateur', 'Revenue manager', 'Commercial', 'Communication'];
 const APPS = ['budget', 'groupes', 'audit'];
 /* Premier compte administrateur, créé au tout premier démarrage du Hub.
    Seule l'empreinte du mot de passe est conservée ici (le mot de passe lui-même n'apparaît nulle part). */
 const DEFAULT_ADMIN = { login:'mathis', name:'Mathis Pradignac', title:'Fondateur', pw:'e1f927c426ec5c29162195d14a9ae1de:405819c1819c1fbc85ee1236ec3526ab3138784b2964d200342e906197c32a20' };
-const SKIP_KEYS = /^(secret|fails|slackusers\/)/;   // jamais transférés : clé de session propre à chaque Hub, compteurs d'erreurs, caches
+const SKIP_KEYS = /^(secret|fails|mfafails|mfacode\/|mfapend\/|slackusers\/)/;   // jamais transférés : clé de session propre à chaque Hub, compteurs d'erreurs, caches
 const SESSION_HOURS = 12;
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers:{ 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store' } });
@@ -32,6 +34,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export function createApi(kv, opts = {}){
   const fetchImpl = opts.fetch || fetch;
+  const env = opts.env || (typeof process !== 'undefined' ? process.env : {}) || {};
+  const mailer = opts.mailer || null;
   const getv = async (key, def) => { const r = await kv.get(key); return r ? r.value : def };
   /* lecture-modification-écriture sûre, même si deux personnes enregistrent en même temps */
   async function update(key, fn, init){
@@ -85,42 +89,141 @@ export function createApi(kv, opts = {}){
   }
   const isAdmin = u => u.role === 'Administrateur';
   const needAdmin = u => { if(!isAdmin(u)) throw new HttpError(403, 'Réservé à l’administrateur.') };
-  const pubUser = u => pick(u, ['id', 'login', 'name', 'title', 'role', 'photo', 'mustChange']);
+  const mfaOn = u => ['totp', 'email', 'sms'].filter(k => u.mfa && u.mfa[k]);
+  const pubUser = u => Object.assign(pick(u, ['id', 'login', 'name', 'title', 'role', 'photo', 'mustChange', 'email', 'comptaLogin']), { mfaOn:mfaOn(u) });
   const pubHub = (h, me) => Object.assign({}, h, { users:h.users.map(pubUser), tools:isAdmin(me) ? h.tools : (h.tools || []).filter(t => (t.roles || []).includes(me.role)) });
 
   /* Espace LEWYS (pages partagées) et espaces personnels : voir espace.mjs */
   const espace = espaceApi({ getv, update, json, HttpError, isAdmin, hub });
+  /* Temps & rentabilité (remplace le Suivi client) et liaison avec le Pilotage comptable : voir temps.mjs */
+  const temps = tempsApi({ getv, update, json, HttpError, isAdmin, needAdmin, hub, suivi, str, env, fetchImpl });
 
   async function fullState(me){
-    const h = await hub(), tr = await getv('tracking', {}), su = await suivi(), notes = await getv('notes/' + me.id, []);
-    const mine = {}; Object.keys(tr).forEach(k => { if(isAdmin(me) || k.endsWith('|' + me.id)) mine[k] = tr[k] });
-    return { me:me.id, hub:pubHub(h, me), tracking:mine, suivi:{ data:su.data, v:su.v }, notes, prefs:await getv('prefs/' + me.id, {}), conn:pubConn(await getv('conn/' + me.id, {}), await getv('integrations', {})), now:Date.now() };
+    const h = await hub(), notes = await getv('notes/' + me.id, []);
+    const fresh = h.users.find(u => u.id === me.id) || me;
+    return { me:me.id, hub:pubHub(h, me), notes, prefs:await getv('prefs/' + me.id, {}), conn:pubConn(await getv('conn/' + me.id, {}), await getv('integrations', {})),
+      security:secPub(h, fresh), temps:await temps.summary(fresh), compta:temps.comptaInfo(), now:Date.now() };
   }
 
-  /* ---------- Suivi client : fusion sans écraser le travail des collègues ---------- */
-  function mergeSuivi(cur, incoming, me, since, baseV){
-    const d = cur.data, admin = isAdmin(me), now = Date.now();
-    const su = d.users.find(u => u.hubId === me.id) || d.users.find(u => String(u.login).toLowerCase() === me.login);
-    if(admin){ ['hotels', 'settings', 'version'].forEach(k => { if(incoming[k] !== undefined) d[k] = incoming[k] });
-      if(Array.isArray(incoming.users) && incoming.users.length) d.users = incoming.users; }
-    else { // un membre peut seulement s'inscrire lui-même dans la liste (rattachement à son compte du Hub)
-      const mineIn = (incoming.users || []).find(u => u.hubId === me.id);
-      if(mineIn){ const ex = d.users.find(u => u.id === mineIn.id); if(ex) ex.hubId = me.id; else d.users.push(Object.assign({}, mineIn, { isAdmin:false })) }
+  /* ---------- double authentification ---------- */
+  const SEC_DEFAULT = { require:'all', trustDays:30 };
+  const secOf = h => { const s = Object.assign({}, SEC_DEFAULT, (h && h.security) || {}); if(!['off', 'admins', 'all'].includes(s.require)) s.require = 'all'; s.trustDays = [0, 7, 30].includes(+s.trustDays) ? +s.trustDays : 30; return s };
+  const mfaRequired = (h, u) => { const s = secOf(h); return s.require === 'all' || (s.require === 'admins' && isAdmin(u)) };
+  const usable = u => { const ch = MFA.channels(env, mailer); return mfaOn(u).filter(k => ch[k]) };
+  const secPub = (h, u) => { const s = secOf(h), m = u.mfa || {};
+    return { policy:s.require, trustDays:s.trustDays, required:mfaRequired(h, u), channels:MFA.channels(env, mailer),
+      mine:{ totp:m.totp ? { at:m.totp.at } : null, email:m.email ? { address:m.email.address, at:m.email.at } : null, sms:m.sms ? { phone:MFA.maskPhone(m.sms.phone), at:m.sms.at } : null } } };
+  const pwv = u => sha(String(u.pw || '')).slice(0, 12) + '.' + (u.mfaVer || 0);
+  async function ticket(u, kind){ return sign({ p:kind, u:u.id, v:pwv(u), e:Date.now() + 10 * 60e3, n:crypto.randomBytes(6).toString('hex') }) }
+  async function readTicket(t, kinds){
+    let d; try{ d = await unsign(t) }catch(e){ throw new HttpError(401, 'Étape de connexion expirée : recommencez.') }
+    if(!kinds.includes(d.p)) throw new HttpError(401, 'Étape de connexion invalide : recommencez.');
+    const u = (await hub()).users.find(x => x.id === d.u); if(!u || d.v !== pwv(u)) throw new HttpError(401, 'Étape de connexion expirée : recommencez.');
+    return { u, kind:d.p };
+  }
+  async function deviceOk(u, tok){
+    if(!tok) return false; let d; try{ d = await unsign(tok) }catch(e){ return false }
+    return d.p === 'dev' && d.u === u.id && d.v === pwv(u);
+  }
+  async function session(u, trust){
+    const h = await hub(), s = secOf(h), out = { token:await makeToken(u.id), state:await fullState(u) };
+    if(trust && s.trustDays) out.device = await sign({ p:'dev', u:u.id, v:pwv(u), e:Date.now() + s.trustDays * 864e5 });
+    return out;
+  }
+  /* après le mot de passe : session directe, code demandé, ou mise en place de la double authentification */
+  async function afterPassword(u, device){
+    const h = await hub(), methods = usable(u);
+    if(methods.length && !(await deviceOk(u, device))){
+      const m = u.mfa || {};
+      return { mfa:{ ticket:await ticket(u, 'mfa'), methods, hints:{ email:m.email ? MFA.maskEmail(m.email.address) : '', sms:m.sms ? MFA.maskPhone(m.sms.phone) : '' }, name:u.name, trustDays:secOf(h).trustDays } };
     }
-    const myId = (d.users.find(u => u.hubId === me.id) || su || {}).id;
-    const own = k => myId && k.split('|')[2] === myId, can = k => admin || own(k);
-    const ce = d.entries = d.entries || {}, ie = incoming.entries || {};
-    Object.keys(ie).forEach(k => { if(!can(k)) return; const a = ce[k], b = Object.assign({}, ie[k]); delete b._s;
-      const a2 = a ? Object.assign({}, a) : null; if(a2) delete a2._s;
-      if(a2 && same(a2, b)) return;                                   // inchangé
-      if(a && a._s > since && !own(k)) return;                        // modifié entre-temps par son auteur : on garde
-      ce[k] = Object.assign(b, { _s:now }) });
-    Object.keys(ce).forEach(k => { if(ie[k] || !can(k)) return; if((ce[k]._s || 0) > since) return; delete ce[k] });
-    const cs = d.submissions = d.submissions || {}, is = incoming.submissions || {};
-    const canS = k => admin || (myId && k.split('|')[0] === myId);
-    Object.keys(is).forEach(k => { if(canS(k) && !cs[k]) cs[k] = is[k] });
-    if(baseV === cur.v) Object.keys(cs).forEach(k => { if(canS(k) && !is[k]) delete cs[k] });
-    cur.v = (cur.v || 0) + 1; return cur;
+    if(!methods.length && mfaRequired(h, u)) return { mfaSetup:{ ticket:await ticket(u, 'mfaset'), channels:MFA.channels(env, mailer), email:u.email || '', name:u.name, trustDays:secOf(h).trustDays } };
+    return session(u, false);
+  }
+  async function mfaFail(uid){
+    let locked = false;
+    await update('mfafails', all => { const x = all[uid] || { n:0 }; x.n++; if(x.n >= 6){ x.until = Date.now() + 10 * 60e3; x.n = 0; locked = true } all[uid] = x; return all }, {});
+    throw new HttpError(locked ? 429 : 401, locked ? 'Trop de codes erronés : réessayez dans 10 minutes.' : 'Code incorrect.');
+  }
+  async function mfaGate(uid){ const f = (await getv('mfafails', {}))[uid]; if(f && f.until > Date.now()) throw new HttpError(429, 'Trop de codes erronés : réessayez dans quelques minutes.') }
+  async function mfaOk(uid){ const f = (await getv('mfafails', {}))[uid]; if(f) await update('mfafails', all => { delete all[uid]; return all }, {}) }
+  async function sendCode(u, method, dest, why){
+    const ch = MFA.channels(env, mailer); if(!ch[method]) throw new HttpError(400, method === 'sms' ? 'L’envoi de SMS n’est pas configuré sur ce Hub.' : 'L’envoi d’e-mails n’est pas configuré sur ce Hub.');
+    const prev = await getv('mfacode/' + u.id, null);
+    if(prev && prev.sent && Date.now() - prev.sent < 30e3) throw new HttpError(429, 'Un code vient d’être envoyé : patientez 30 secondes avant d’en demander un autre.');
+    const code = MFA.code6(); await update('mfacode/' + u.id, () => ({ h:MFA.codeHash(u.id, code), method, dest, exp:Date.now() + 10 * 60e3, sent:Date.now(), n:0 }), null);
+    try{
+      if(method === 'email'){ const m = MFA.codeMail(u.name, code, why); await MFA.sendMail(env, mailer, dest, m.subject, m.text, m.html) }
+      else await MFA.sendSms(env, mailer, fetchImpl, dest, 'Lewys Hub : votre code ' + why + ' est ' + code + ' (valable 10 min).');
+    }catch(e){ await update('mfacode/' + u.id, () => null, null).catch(() => {}); throw new HttpError(502, e.message || 'Envoi impossible.') }
+  }
+  async function checkCode(u, method, code){
+    const c = await getv('mfacode/' + u.id, null);
+    if(!c || c.method !== method || c.exp < Date.now()) throw new HttpError(401, 'Code expiré : demandez-en un nouveau.');
+    if(!MFA.sameHex(c.h, MFA.codeHash(u.id, code))) return false;
+    await update('mfacode/' + u.id, () => null, null); return c;
+  }
+  async function setMfa(uid, fn){ return update('hub', cur => { const x = cur.users.find(y => y.id === uid); if(!x) throw new HttpError(401, 'Compte supprimé.'); x.mfa = x.mfa || {}; fn(x); return cur }) }
+  async function mfaRoutes(req, parts, m, url, body){
+    const [a, b, c] = parts;
+    /* connexion : vérification du code */
+    if(a === 'login' && b === '2fa' && !c && m === 'POST'){
+      const inc = await body(), { u } = await readTicket(inc.ticket, ['mfa']), method = inc.method;
+      await mfaGate(u.id);
+      if(!usable(u).includes(method)) throw new HttpError(400, 'Méthode indisponible.');
+      if(method === 'totp'){ const st = MFA.checkTotp(u.mfa.totp.secret, inc.code, u.mfa.totp.last || 0); if(!st) await mfaFail(u.id); await setMfa(u.id, x => { x.mfa.totp.last = st }) }
+      else if(!(await checkCode(u, method, inc.code))) await mfaFail(u.id);
+      await mfaOk(u.id);
+      return json(await session((await hub()).users.find(x => x.id === u.id), !!inc.trust));
+    }
+    if(a === 'login' && b === '2fa' && c === 'send' && m === 'POST'){
+      const inc = await body(), { u } = await readTicket(inc.ticket, ['mfa']), method = inc.method;
+      if(!['email', 'sms'].includes(method) || !usable(u).includes(method)) throw new HttpError(400, 'Méthode indisponible.');
+      await sendCode(u, method, method === 'email' ? u.mfa.email.address : u.mfa.sms.phone, 'de connexion');
+      return json({ sent:true });
+    }
+    if(a !== 'mfa') return null;
+    /* mise en place : avec une session, ou avec le ticket de l'étape « sécurisez votre compte » */
+    const inc = m === 'GET' || m === 'DELETE' ? {} : await body();
+    let u, viaTicket = false;
+    if(inc.ticket){ u = (await readTicket(inc.ticket, ['mfaset'])).u; viaTicket = true } else u = await auth(req);
+    const done = async () => viaTicket ? json(await session((await hub()).users.find(x => x.id === u.id), !!inc.trust)) : json({ ok:true, security:secPub(await hub(), (await hub()).users.find(x => x.id === u.id)) });
+    if(!b && m === 'GET') return json({ security:secPub(await hub(), u) });
+    if(b === 'totp' && c === 'start' && m === 'POST'){
+      const secret = MFA.newTotpSecret(), uri = MFA.otpUri(secret, u.login);
+      await update('mfapend/' + u.id, cur => Object.assign(cur || {}, { totp:{ secret, exp:Date.now() + 15 * 60e3 } }), null);
+      return json({ secret, uri, qr:await MFA.qrSvg(uri) });
+    }
+    if(b === 'totp' && c === 'confirm' && m === 'POST'){
+      const p = (await getv('mfapend/' + u.id, {})).totp; if(!p || p.exp < Date.now()) throw new HttpError(400, 'Recommencez la mise en place : le délai est dépassé.');
+      await mfaGate(u.id); const st = MFA.checkTotp(p.secret, inc.code, 0); if(!st) await mfaFail(u.id); await mfaOk(u.id);
+      await setMfa(u.id, x => { x.mfa.totp = { secret:p.secret, at:Date.now(), last:st } });
+      await update('mfapend/' + u.id, cur => { if(cur) delete cur.totp; return cur }, null);
+      return done();
+    }
+    if((b === 'email' || b === 'sms') && c === 'start' && m === 'POST'){
+      const dest = b === 'email' ? MFA.cleanEmail(inc.email) : MFA.cleanPhone(inc.phone);
+      if(!dest) throw new HttpError(400, b === 'email' ? 'Adresse e-mail invalide.' : 'Numéro de téléphone invalide (ex. 06 12 34 56 78).');
+      await sendCode(u, b, dest, 'de vérification');
+      return json({ sent:true, dest:b === 'email' ? dest : MFA.maskPhone(dest) });
+    }
+    if((b === 'email' || b === 'sms') && c === 'confirm' && m === 'POST'){
+      await mfaGate(u.id); const cc = await checkCode(u, b, inc.code); if(!cc) await mfaFail(u.id); await mfaOk(u.id);
+      await setMfa(u.id, x => { if(b === 'email'){ x.mfa.email = { address:cc.dest, at:Date.now() }; x.email = x.email || cc.dest } else x.mfa.sms = { phone:cc.dest, at:Date.now() } });
+      return done();
+    }
+    if(['totp', 'email', 'sms'].includes(b) && !c && m === 'DELETE' && !viaTicket){
+      const h = await hub(), fresh = h.users.find(x => x.id === u.id);
+      if(mfaRequired(h, fresh) && mfaOn(fresh).filter(k => k !== b).length === 0) throw new HttpError(400, 'La double authentification est obligatoire : ajoutez une autre méthode avant de retirer celle-ci.');
+      await setMfa(u.id, x => { delete x.mfa[b] });
+      return done();
+    }
+    if(b === 'reset' && m === 'POST' && !viaTicket){   // administrateur : téléphone perdu, etc.
+      needAdmin(u); const id = str(inc.id, 40);
+      await update('hub', cur => { const x = cur.users.find(y => y.id === id); if(!x) throw new HttpError(404, 'Compte introuvable.'); delete x.mfa; x.mfaVer = (x.mfaVer || 0) + 1; return cur });
+      return json({ ok:true });
+    }
+    throw new HttpError(404, 'Adresse inconnue.');
   }
 
   /* ---------- Revue de presse : lecture des flux côté serveur ---------- */
@@ -171,7 +274,7 @@ export function createApi(kv, opts = {}){
      SLACK & NOTION — comptes personnels reliés au Hub
      Les jetons d'accès restent sur le serveur : le navigateur ne les voit jamais.
      ========================================================= */
-  const SLACK_SCOPES = 'channels:read,groups:read,im:read,mpim:read,channels:history,groups:history,im:history,mpim:history,users:read,chat:write';
+  const SLACK_SCOPES = 'channels:read,groups:read,im:read,mpim:read,channels:history,groups:history,im:history,mpim:history,users:read,chat:write,search:read';
   const pubConn = (c, cfg) => ({ slack:c.slack ? { name:c.slack.name, team:c.slack.team, teamId:c.slack.teamId } : null, notion:c.notion ? { workspace:c.notion.workspace } : null,
     slackReady:!!(cfg.slackClientId && cfg.slackClientSecret), notionReady:!!(cfg.notionClientId && cfg.notionClientSecret) });
   const gone = prov => new HttpError(428, (prov === 'slack' ? 'Slack' : 'Notion') + ' : reconnectez votre compte dans « Mes connexions ».');
@@ -294,6 +397,22 @@ export function createApi(kv, opts = {}){
         return json({ messages:(j.messages || []).filter(keepMsg).map(x => slackMsg(x, users, c0.userId)).reverse() }) }
       if(b === 'send' && m === 'POST'){ const inc = await body(); if(!/^[A-Z0-9]{6,20}$/.test(inc.channel || '') || !String(inc.text || '').trim()) throw new HttpError(400, 'Message vide.');
         const j = await slack(c0.token, 'chat.postMessage', { channel:inc.channel, text:str(inc.text, 4000) }); return json({ ts:j.ts }) }
+      if(b === 'mine' && m === 'GET'){   // messages écrits par la personne un jour donné (bouton IA de la saisie des heures)
+        const day = str(url.searchParams.get('day'), 10), oldest = +url.searchParams.get('oldest') || 0, latest = +url.searchParams.get('latest') || 0;
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !oldest || !latest || latest - oldest > 2 * 86400) throw new HttpError(400, 'Jour invalide.');
+        const out = [];
+        try{   // recherche Slack (droit search:read) : rapide et complète
+          const j = await slack(c0.token, 'search.messages', { query:'from:<@' + c0.userId + '> on:' + day, count:'100', sort:'timestamp' });
+          ((j.messages && j.messages.matches) || []).forEach(x => out.push({ channel:x.channel && x.channel.is_im ? 'message direct' : '#' + ((x.channel && x.channel.name) || ''), text:str(x.text, 600), ts:x.ts }));
+        }catch(e){   // sans ce droit (compte relié avant cette version) : lecture des conversations récentes
+          const convs = (await slackConvs(c0, users)).slice(0, 24);
+          for(let i = 0; i < convs.length; i += 6){
+            const part = await Promise.all(convs.slice(i, i + 6).map(cv => slack(c0.token, 'conversations.history', { channel:cv.id, oldest:String(oldest), latest:String(latest), limit:'200' }).then(j => ({ cv, j })).catch(() => null)));
+            part.forEach(p => { if(!p) return; (p.j.messages || []).filter(x => x.user === c0.userId && keepMsg(x)).forEach(x => out.push({ channel:p.cv.kind === 'im' || p.cv.kind === 'mpim' ? 'message à ' + p.cv.name : '#' + p.cv.name, text:str(x.text, 600), ts:x.ts })) });
+          }
+        }
+        return json({ messages:out.sort((x, y) => (+x.ts) - (+y.ts)).slice(0, 120) });
+      }
       if(b === 'feed' && m === 'GET'){   // messages non lus : messages directs d'abord, puis canaux
         const convs = await slackConvs(c0, users), pickd = [...convs.filter(x => x.kind === 'im' || x.kind === 'mpim').slice(0, 15), ...convs.filter(x => x.kind === 'channel' || x.kind === 'private').slice(0, 15)];
         const errors = new Set(); let limited = false;
@@ -352,6 +471,8 @@ export function createApi(kv, opts = {}){
       }
       await update(k, () => v, null); n++;
     }
+    // ancien Hub (heures du jour, Suivi client) sans « Temps & rentabilité » : la reprise sera refaite à la prochaine ouverture
+    if(!keys.includes('temps/conf') && keys.some(k => k === 'tracking' || k === 'suivi')) await update('temps/conf', () => null, null);
     return { ok:true, keys:n, at:dump.at || null, reset, partial:!!dump.partial, missing:dump.missing || [] };
   }
 
@@ -363,8 +484,8 @@ export function createApi(kv, opts = {}){
 
     if(a === 'ping') return json({ ok:true });
 
-    if(a === 'login' && m === 'POST'){
-      const { login, hash } = await body(), lg = cleanLogin(login);
+    if(a === 'login' && !b && m === 'POST'){
+      const { login, hash, device } = await body(), lg = cleanLogin(login);
       const fails = await getv('fails', {}), f = fails[lg];
       if(f && f.until > Date.now()) throw new HttpError(429, 'Trop de tentatives. Réessayez dans quelques minutes.');
       const u = (await hub()).users.find(x => x.login === lg);
@@ -373,12 +494,14 @@ export function createApi(kv, opts = {}){
         throw new HttpError(401, 'Identifiant ou mot de passe incorrect.');
       }
       if(f) await update('fails', all => { delete all[lg]; return all }, {});
-      return json({ token:await makeToken(u.id), state:await fullState(u) });
+      return json(await afterPassword(u, device));
     }
 
     if(a === 'oauth' && c === 'callback' && m === 'GET') return appsPublic(parts, url);
+    { const r = await mfaRoutes(req, parts, m, url, body); if(r) return r }
 
     const me = await auth(req);
+    { const r = await temps.routes(me, parts, m, url, body, req); if(r) return r }
     { const r = await appsRoutes(me, parts, m, url, body); if(r) return r }
 
     if(a === 'state' && m === 'GET') return json(await fullState(me));
@@ -393,11 +516,16 @@ export function createApi(kv, opts = {}){
           const role = ROLES.includes(u.role) ? u.role : (old ? old.role : 'Revenue manager');
           const r = old ? Object.assign({}, old, { login:lg, role }) : { id:str(u.id, 40), login:lg, name:str(u.name), title:str(u.title), role, photo:'', mustChange:true };
           if(old && u.id === me.id) Object.assign(r, { name:str(u.name) || old.name, title:str(u.title), photo:str(u.photo, 400000), mustChange:!!u.mustChange });
+          if(!old){ r.name = str(u.name); r.title = str(u.title) }
+          if(u.emailSet || !old) r.email = MFA.cleanEmail(u.email);           // seulement si l'administrateur l'a modifiée (évite d'écraser une adresse ajoutée entre-temps)
+          if(u.comptaSet || !old) r.comptaLogin = str(u.comptaLogin, 40).trim().toLowerCase();
           if(u.hash){ r.pw = scrypt(u.hash); if(u.id !== me.id) r.mustChange = true }
           if(r.pw && r.id) users.push(r);
         }
         if(!users.some(u => u.role === 'Administrateur')) throw new HttpError(400, 'Il faut au moins un administrateur.');
-        return Object.assign({}, cur, pick(inc, ['tools', 'feeds', 'teamMessage', 'googleClientId', 'trackingRoles', 'toolsVersion', 'feedsVersion', 'modesV8']), { users });
+        const next = Object.assign({}, cur, pick(inc, ['tools', 'feeds', 'teamMessage', 'googleClientId', 'toolsVersion', 'feedsVersion', 'modesV8', 'toolsArchive']), { users });
+        if(inc.security) next.security = secOf({ security:pick(inc.security, ['require', 'trustDays']) });
+        return next;
       });
       return json({ hub:pubHub(next, next.users.find(u => u.id === me.id) || me) });
     }
@@ -406,23 +534,9 @@ export function createApi(kv, opts = {}){
       const inc = await body();
       const next = await update('hub', cur => { const u = cur.users.find(x => x.id === me.id); if(!u) throw new HttpError(401, 'Compte supprimé.');
         if(inc.name !== undefined) u.name = str(inc.name) || u.name; if(inc.title !== undefined) u.title = str(inc.title); if(inc.photo !== undefined) u.photo = str(inc.photo, 400000);
+        if(inc.email !== undefined) u.email = MFA.cleanEmail(inc.email);
         if(inc.hash){ u.pw = scrypt(inc.hash); u.mustChange = false } return cur });
       return json({ user:pubUser(next.users.find(x => x.id === me.id)) });
-    }
-
-    if(a === 'tracking' && m === 'PUT'){
-      const { day, entry } = await body(); if(!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) throw new HttpError(400, 'Date invalide.');
-      const lines = ((entry && entry.lines) || []).slice(0, 80).map(l => ({ hotelId:str(l.hotelId, 80), h:Math.max(0, Math.min(24, +l.h || 0)), note:str(l.note, 120) })).filter(l => l.hotelId && l.h > 0);
-      await update('tracking', all => { all[day + '|' + me.id] = { lines, none:!!(entry && entry.none) && !lines.length, ts:Date.now() }; return all }, {});
-      return json({ ok:true });
-    }
-
-    if(a === 'suivi'){
-      if(m === 'GET'){ const s = await suivi(); return json({ data:s.data, v:s.v, now:Date.now() }) }
-      if(m === 'PUT'){ const inc = await body(); if(!inc.data || typeof inc.data !== 'object') throw new HttpError(400, 'Données manquantes.');
-        await suivi();
-        const next = await update('suivi', cur => mergeSuivi(cur, inc.data, me, +inc.since || 0, inc.base));
-        return json({ data:next.data, v:next.v, now:Date.now() }) }
     }
 
     if(a === 'prefs' && m === 'PUT'){   // réglages personnels (signature des mails)

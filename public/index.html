@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 75'%3E%3Cpath d='M13.93 69.51L12.22 25.88C12.09 22.17 7.87 20.07 4.81 22.22L2.02 24.18C.77 25.06 0 26.49 0 28.03V69.69C0 72.29 2.1 74.38 4.7 74.38H9.22C11.91 74.38 14.03 72.16 13.93 69.51Z' fill='%233721CA'/%3E%3Cpath d='M48.16 6.58L40.37 1.15C38.75.01 36.6.01 34.97 1.15L25.67 7.64C24.37 8.57 23.6 10.08 23.68 11.67L25.62 62.93C25.78 67.36 31.52 69.16 34.1 65.56C36.3 62.48 38.11 59.36 39.84 56.2C43.29 49.87 46.03 43.64 48.1 37.46C50.15 31.31 51.19 25.64 51.19 20.45C51.19 15.25 51.85 8.46 48.18 6.56Z' fill='%23B28958'/%3E%3Cpath d='M73.35 24.18L69.29 21.32C66.65 19.49 63.01 20.71 62.08 23.78C61.15 26.86 59.96 30.09 59.05 33.17C56.64 41.44 54.54 45.92 50.36 54.43C48.21 58.83 45.87 63.12 43.37 67.33C41.51 70.46 43.77 74.41 47.41 74.41H70.64C73.24 74.41 75.34 72.32 75.34 69.72V28.03C75.34 26.49 74.6 25.06 73.35 24.18Z' fill='%23ADB7F9'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Lexend+Zetta:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lexend+Exa:wght@400;500;600;700&family=Lexend+Zetta:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
   /* Charte Lewys (relevée sur lewys.fr) */
@@ -191,6 +191,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
 </style>
 <link rel="stylesheet" href="hub.css">
 <link rel="stylesheet" href="hub-espace.css">
+<link rel="stylesheet" href="hub-temps.css">
+<link rel="stylesheet" href="hub-theme.css">
 </head>
 <body>
 
@@ -207,7 +209,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
     <svg class="deco" data-mark viewBox="0 0 76 75"></svg>
   </div>
   <div class="form">
-    <form id="loginForm" autocomplete="on">
+    <form id="loginForm" class="lg-step" autocomplete="on">
       <div class="eyebrow">Espace équipe</div>
       <h2>Connexion</h2>
       <p style="color:var(--muted);margin:0 0 8px;font-size:14px">Entrez votre identifiant et votre mot de passe.</p>
@@ -219,25 +221,31 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
       <div class="err" id="lgErr"></div>
       <div class="hint" id="firstHint"></div>
     </form>
+    <div id="lgCode" class="lg-step" hidden></div>
+    <div id="lgSetup" class="lg-step" hidden></div>
   </div>
 </div>
 
 <!-- ================= APP ================= -->
 <div id="app" class="hidden">
-  <aside id="side" aria-label="Menu du Hub">
-    <a class="side-logo" href="#/" aria-label="Accueil du Hub"><svg class="logo" data-logo viewBox="0 0 311.4 99.2"></svg><span class="hub-tag">Hub</span></a>
-    <nav id="sideNav"></nav>
-    <div class="side-foot">
-      <button class="side-link" id="navConnex"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg><span>Mes connexions</span><em id="connDots"></em></button>
-      <a class="side-link hidden" id="navAdmin" href="#/admin"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M1 14h6M9 8h6M17 16h6"/></svg><span>Administration</span></a>
-      <div class="side-user">
-        <button id="navProfile" title="Mon profil"><span id="sideMe"></span></button>
-        <button id="navLogout" title="Déconnexion" aria-label="Déconnexion"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button>
-      </div>
+  <header class="nav" id="nav">
+    <button class="nav-apps" id="navApps" title="Toutes les applications" aria-label="Toutes les applications"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
+    <a class="nav-brand" href="#/" aria-label="Accueil du Hub"><svg data-logo viewBox="0 0 311.4 99.2"></svg></a>
+    <span class="nav-sep"></span>
+    <div class="nav-app" id="navApp"></div>
+    <nav class="nav-menu" id="navMenu" aria-label="Menu de l’application"></nav>
+    <span class="spacer"></span>
+    <div class="nav-right">
+      <button class="nav-btn mira" id="navMira" title="Demander à Mira" aria-label="Mira, assistante IA"></button>
+      <button class="nav-btn" id="navBell" title="Notifications" aria-label="Notifications"></button>
+      <span id="connDots"></span>
+      <button class="nav-user" id="navUser" title="Mon compte" aria-label="Mon compte"></button>
     </div>
-  </aside>
+  </header>
+  <div class="dropdown" id="ddUser" hidden></div>
+  <div class="dropdown" id="ddBell" hidden></div>
+  <div id="launcher" hidden></div>
   <div id="main">
-  <div class="mobile-bar"><button id="burger" aria-label="Menu"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><svg class="logo" data-logo viewBox="0 0 311.4 99.2"></svg></div>
   <header class="topbar">
     <div id="heroSlot"></div>
   </header>
@@ -270,15 +278,6 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
   <!-- Mira -->
   <aside id="mira" aria-label="Mira, assistante IA"></aside>
 
-  <!-- Boutons flottants : Mira + retour à l'accueil -->
-  <div class="fab" id="fab">
-    <div class="fab-mini">
-      <a id="fabNewTab" target="_blank" rel="noopener">Nouvel onglet ↗</a>
-      <button id="fabHome2">Accueil</button>
-    </div>
-    <button class="fab-mira" id="fabMira" title="Demander à Mira" aria-label="Demander à Mira"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.800-1.8-.7 1.8-.7z"/></svg></button>
-    <button class="fab-home hidden" id="fabHome" title="Retour à l'accueil du Hub" aria-label="Retour à l'accueil"><svg data-mark-white viewBox="0 0 76 75"></svg></button>
-  </div>
 </div><!-- /#app -->
 
 <div id="modalSlot"></div>
@@ -290,6 +289,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
 <script src="hub-mail.js"></script>
 <script src="hub-espace.js"></script>
 <script src="hub-espace-db.js"></script>
+<script src="hub-auth.js"></script>
+<script src="hub-temps.js"></script>
 
 <script>
 /* =========================================================
@@ -312,9 +313,10 @@ const WORD_PATHS = [
 ];
 function drawLogos(){
   const mark = c => MARK_PATHS.map((d,i)=>`<path d="${d}" fill="${c||MARK_COLORS[i]}"/>`).join('');
-  // Sur fond bleu : le premier pilier passe en blanc pour rester lisible
-  const markOnBlue = MARK_PATHS.map((d,i)=>`<path d="${d}" fill="${['#FFFFFF','#D9B68E','#ADB7F9'][i]}"/>`).join('');
+  // Sur fond bleu : logo « light » de la charte (pictogramme et nom en blanc)
+  const markOnBlue = mark('#FFFFFF');
   document.querySelectorAll('[data-logo]').forEach(s=>s.innerHTML = markOnBlue + `<g fill="currentColor">${WORD_PATHS.map(d=>`<path d="${d}"/>`).join('')}</g>`);
+  document.querySelectorAll('[data-logo-dark]').forEach(s=>s.innerHTML = mark() + `<g fill="#1D1D1B">${WORD_PATHS.map(d=>`<path d="${d}"/>`).join('')}</g>`);
   document.querySelectorAll('[data-mark]').forEach(s=>s.innerHTML = mark('#FFFFFF'));
   document.querySelectorAll('[data-mark-white]').forEach(s=>s.innerHTML = markOnBlue);
   document.querySelectorAll('[data-mark-color]').forEach(s=>s.innerHTML = mark());
@@ -329,37 +331,32 @@ const NEWS_CACHE_KEY = 'lewysHub.news';
 const NEWS_CATS = {france:'France', monde:'Monde', hotel:'Hôtellerie'};
 const DEFAULT_ADMIN_PASS = 'Lewys2026!';
 
-/* Outils de l'équipe — modifiables ensuite depuis l'Administration */
-const TOOLS_VERSION = 8;
+/* Outils de l'équipe — modifiables ensuite depuis l'Administration (v9 : refonte du Hub) */
+const TOOLS_VERSION = 9;
 const ALL = ['Revenue manager','Commercial','Communication'];
-/* Volets (ordre d'affichage + couleur) */
+/* Catégories (ordre d'affichage + couleur des tuiles) */
 const VOLETS = [
-  {name:'Marketing',          color:'#B28958', soft:'#F8F2EA', desc:'Contenus, visuels & site'},
-  {name:'Revenue Management', color:'#3721CA', soft:'#EEF0FE', desc:'Pilotage tarifaire & performance'},
-  {name:'Administration',     color:'#1D1D1B', soft:'#EFEFF2', desc:'Organisation, commercial & gestion'},
+  {name:'Au quotidien',        color:'#3721CA', soft:'#EEF0FE', fg:'#FFFFFF', desc:'Agenda, messagerie, espaces partagés'},
+  {name:'Revenue Management',  color:'#ADB7F9', soft:'#F1F3FE', fg:'#3721CA', desc:'Pilotage tarifaire & performance'},
+  {name:'Pilotage & gestion',  color:'#2E2E30', soft:'#EFEFF2', fg:'#FFFFFF', desc:'Finances, commercial & organisation'},
+  {name:'Marketing',           color:'#B28958', soft:'#F7F1EA', fg:'#FFFFFF', desc:'Contenus, visuels & site'},
+  {name:'Réglages',            color:'#FFFFFF', soft:'#F2F2F4', fg:'#2E2E30', desc:''},
 ];
-const voletOf = c => VOLETS.find(v=>v.name===c) || {name:c||'Autres',color:'#6B6B73',soft:'#F1F1F4',desc:''};
+const voletOf = c => VOLETS.find(v=>v.name===c) || {name:c||'Autres',color:'#6E6E78',soft:'#F1F1F4',fg:'#FFFFFF',desc:''};
+const COMPTA_URL_DEFAULT = 'https://comptalewys.netlify.app/';
 const DEFAULT_TOOLS = [
-  // Marketing
-  {name:'Le Studio Lewys', url:'https://studio.lewys.187-7-66-250.sslip.io/admin', desc:'Studio de création Lewys', category:'Marketing', roles:[...ALL], mode:'embed', icon:'svg:studio'},
-  {name:'Site web Lewys', url:'https://lewys.fr/admin', desc:'Administration du site lewys.fr', category:'Marketing', roles:['Communication'], mode:'embed', icon:'svg:web'},
-  // Revenue Management
+  // Revenue Management (pages livrées avec le Hub ou applications Lewys, affichées dans le Hub)
   {name:'Rapports', url:'https://lewys-report.netlify.app/', desc:'Rapports de performance', category:'Revenue Management', roles:['Revenue manager','Commercial'], mode:'embed', icon:'svg:reports'},
-  {name:'Drive Yield', url:'https://drive.google.com/drive/u/3/folders/1et0TKYG-Rt9DegnuC84VePj1zkjqWKZy', desc:'Dossier Google Drive du yield', category:'Revenue Management', roles:['Revenue manager'], mode:'embed', icon:'https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png'},
-  {name:'Setia RMS', url:'https://rms.setia.tech/login', desc:'RMS Setia', category:'Revenue Management', roles:['Revenue manager'], mode:'tab', icon:'https://rms.setia.tech/apple-touch-icon.png'},
-  {name:'Eaxess RMS', url:'https://eaxess.spotpilot.com/#', desc:'RevenuePilot by SpotPilot', category:'Revenue Management', roles:['Revenue manager'], mode:'tab', icon:'https://spotusers.z28.web.core.windows.net/assets/favicon.ico'},
-  // Page interne livrée avec le Hub (fichier audit.html dans le même dossier)
-  {name:'Budget', url:'budget.html', desc:'Budget hôtelier annuel', category:'Revenue Management', roles:['Revenue manager'], mode:'embed', icon:'svg:budget'},
+  {name:'Budgets', url:'budget.html', desc:'Budget hôtelier annuel', category:'Revenue Management', roles:['Revenue manager'], mode:'embed', icon:'svg:budget'},
   {name:'Groupes', url:'groupes.html', desc:'Demandes groupes & privatisations', category:'Revenue Management', roles:['Revenue manager','Commercial'], mode:'embed', icon:'svg:groups'},
   {name:'Audit', url:'audit.html', desc:'Générateur d’audit hôtelier', category:'Revenue Management', roles:['Revenue manager','Commercial'], mode:'embed', icon:'svg:audit'},
-  // Administration
-  {name:'Planning équipe', url:'https://docs.google.com/spreadsheets/d/1-6bjySG70alSDwDPzKH_EkIehG3E_99C/edit?rtpof=true', desc:'Planning de l’équipe', category:'Administration', roles:[...ALL], mode:'embed', icon:'svg:calendar'},
-  {name:'Pilotage', url:'https://docs.google.com/spreadsheets/d/1D9EM-DOVhkN6x-hghBvS4USTz54Lq_p8/edit?gid=210585017#gid=210585017', desc:'Tableau de pilotage de l’entreprise', category:'Administration', roles:[], mode:'embed', icon:'svg:gauge'},
-  {name:'CRM - Commercial', url:'https://crm-lewys.netlify.app/', desc:'Suivi des prospects & clients', category:'Administration', roles:['Commercial'], mode:'embed', icon:'svg:crm'},
-  // Page interne livrée avec le Hub (fichier suivi-client.html dans le même dossier)
-  {name:'Suivi client', url:'suivi-client.html', desc:'Pilotage du portefeuille clients', category:'Administration', roles:['Revenue manager'], mode:'embed', icon:'svg:portfolio'},
-  {name:'Tiime', url:'https://apps.tiime.fr/signin', desc:'Comptabilité & notes de frais', category:'Administration', roles:[], mode:'tab', icon:'https://www.tiime.fr/favicon.ico'},
-  {name:'GoCardless', url:'https://manage.gocardless.com/sign-in?redirect=%2F%3Flang%3Dfr', desc:'Prélèvements & encaissements clients', category:'Administration', roles:[], mode:'tab', icon:'https://www.google.com/s2/favicons?domain=gocardless.com&sz=128'},
+  // Pilotage & gestion
+  {name:'Pilotage comptable', url:COMPTA_URL_DEFAULT, desc:'Comptabilité, trésorerie, paiements clients', category:'Pilotage & gestion', roles:[], mode:'embed', icon:'svg:compta'},
+  {name:'CRM - Commercial', url:'https://crm-lewys.netlify.app/', desc:'Suivi des prospects & clients', category:'Pilotage & gestion', roles:['Commercial'], mode:'embed', icon:'svg:crm'},
+  {name:'Planning équipe', url:'https://docs.google.com/spreadsheets/d/1-6bjySG70alSDwDPzKH_EkIehG3E_99C/edit?rtpof=true', desc:'Planning de l’équipe (Excel)', category:'Pilotage & gestion', roles:[...ALL], mode:'embed', icon:'svg:calendar'},
+  // Marketing : ouverts dans un nouvel onglet
+  {name:'Studio Lewys', url:'https://studio.lewys.187-7-66-250.sslip.io/admin', desc:'Studio de création Lewys', category:'Marketing', roles:[...ALL], mode:'tab', icon:'svg:studio'},
+  {name:'Site web Lewys', url:'https://lewys.fr/admin', desc:'Administration du site lewys.fr', category:'Marketing', roles:['Communication'], mode:'tab', icon:'svg:web'},
 ];
 /* Pictogrammes maison (outils internes Lewys) */
 const ICONS = {
@@ -375,6 +372,9 @@ const ICONS = {
   crm:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   folder:'<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
   link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  compta:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/><path d="M13 13h4M13 17h4"/>',
+  temps:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/><path d="M19 6l1.5-1.5"/>',
+  euro:'<path d="M17 6.5A7 7 0 1 0 17 17.5"/><path d="M4 10h9M4 14h9"/>',
 };
 
 /* Flux d'actualités — modifiables dans l'Administration */
@@ -449,13 +449,13 @@ function migrateDB(){
   let moved=false; (DB.tools||[]).forEach(t=>{ if(/lewys-rapports\.netlify\.app/.test(t.url||'')){ t.url='https://lewys-report.netlify.app/'; moved=true } }); if(moved) save();
   // Mise à jour de la liste d'outils livrée (remplace les exemples de la v1)
   // Depuis la v3 : on ajoute seulement les nouveaux outils, sans toucher aux réglages existants
-  if((DB.toolsVersion||1) >= 3 && DB.toolsVersion < TOOLS_VERSION){
+  if((DB.toolsVersion||1) >= 3 && DB.toolsVersion < 8){
     const have=new Set(DB.tools.map(t=>t.url));
     DEFAULT_TOOLS.filter(t=>!have.has(t.url)).forEach(t=>{
       const after=DB.tools.map(x=>x.category).lastIndexOf(t.category);
       DB.tools.splice(after<0?DB.tools.length:after+1,0,{id:uid(),...t});
     });
-    DB.toolsVersion = TOOLS_VERSION; save();
+    DB.toolsVersion = 8; save();
   }
   // v8 : modules intégrés au Hub / outils externes en nouvel onglet
   if(!DB.modesV8){
@@ -463,10 +463,15 @@ function migrateDB(){
     DB.modesV8 = true; save();
   }
   if((DB.toolsVersion||1) < TOOLS_VERSION){
-    // On conserve les droits déjà réglés par l'administrateur pour les outils existants
-    const old = new Map((DB.tools||[]).map(t=>[t.url,t]));
+    // v9 (refonte) : la liste devient celle demandée. Les droits déjà réglés sont gardés pour les outils conservés ;
+    // les autres sont rangés dans « Outils retirés » (Administration → Outils & droits), d'où on peut les rétablir en un clic.
     const isFresh = (DB.toolsVersion||1) < 2; // v1 = exemples à jeter
-    DB.tools = DEFAULT_TOOLS.map(t=>{const o=!isFresh&&old.get(t.url); return {id:o?o.id:uid(),...t, ...(o?{roles:o.roles}:{})}});
+    const old = isFresh ? [] : (DB.tools||[]);
+    const same = (o,t) => o.url===t.url || o.name===t.name || (/^Le Studio/.test(o.name||'')&&t.name==='Studio Lewys') || (o.name==='Budget'&&t.name==='Budgets');
+    const used = new Set();
+    DB.tools = DEFAULT_TOOLS.map(t=>{ const o=old.find(x=>!used.has(x)&&same(x,t)); if(o) used.add(o); return {id:o?o.id:uid(),...t, ...(o&&Array.isArray(o.roles)?{roles:o.roles}:{})} });
+    const removed = old.filter(o=>!used.has(o) && !/suivi-client\.html/.test(o.url||''));
+    if(removed.length) DB.toolsArchive = [...(DB.toolsArchive||[]).filter(x=>!removed.some(r=>r.url===x.url)), ...removed];
     DB.toolsVersion = TOOLS_VERSION; save();
   }
   // Ajout des nouveaux flux livrés, sans supprimer ceux ajoutés par l'administrateur
@@ -490,9 +495,9 @@ function showLogin(){
 $('#loginForm').addEventListener('submit', async e=>{
   e.preventDefault();
   const login=$('#lgLogin').value.trim().toLowerCase(), pw=$('#lgPass').value;
-  if(Remote.on){ // en ligne : le mot de passe est vérifié par le serveur
+  if(Remote.on){ // en ligne : mot de passe vérifié par le serveur, puis code de sécurité (double authentification)
     const btn=e.target.querySelector('button'); btn.disabled=true; $('#lgErr').textContent='';
-    try{ await Remote.login(login, await hashPass(pw)); $('#lgPass').value=''; start() }
+    try{ await Auth.submit(login, pw); $('#lgPass').value='' }
     catch(err){ $('#lgErr').textContent=err.message }
     btn.disabled=false; return;
   }
@@ -502,7 +507,7 @@ $('#loginForm').addEventListener('submit', async e=>{
   try{sessionStorage.setItem(SESSION_KEY,u.id)}catch{}
   ME=u; start();
 });
-function logout(){ try{sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem('lewys.pilotage.session')}catch{} Shell.stop(); hideViewer(); closeModal(); Remote.logout(); ME=null; location.hash='#/'; showLogin() }
+function logout(){ try{sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem('lewys.pilotage.session')}catch{} Shell.stop(); hideViewer(); closeModal(); Remote.logout(); ME=null; location.hash='#/'; Auth.reset(); showLogin() }
 
 /* ---------- Message d'accueil personnalisé ---------- */
 function dailyGreeting(u){
@@ -585,55 +590,24 @@ function renderNews(data){
 function renderHome(){
   const g=dailyGreeting(ME);
   $('#heroSlot').innerHTML = `
-  <div class="wrap hero">
-    <div class="hero-grid">
-      ${avatarHTML(ME)}
-      <div>
-        <div class="date">${esc(dateFR())}</div>
-        <h1 style="margin-top:6px">${esc(g.title)}</h1>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
-          ${ME.title&&ME.title.toLowerCase()!==ME.role.toLowerCase()?`<span class="chip">${esc(ME.title)}</span>`:''}<span class="chip">${esc(ME.role)}</span>
-        </div>
-        <div class="msg">${esc(g.text)}</div>
-        ${DB.teamMessage?`<div class="team-msg"><span>📌</span><span><b>Message de l'équipe :</b> ${esc(DB.teamMessage)}</span></div>`:''}
-      </div>
+  <div class="home-hero"><div class="wrap">
+    ${avatarHTML(ME)}
+    <div class="hh-txt">
+      <div class="date">${esc(dateFR())}</div>
+      <h1>${esc(g.title)}</h1>
+      <div class="msg">${esc(g.text)}</div>
+      ${DB.teamMessage?`<div class="team-msg"><span>📌</span><span><b>Message de l'équipe :</b> ${esc(DB.teamMessage)}</span></div>`:''}
     </div>
-  </div>`;
-  const tools=visibleTools();
-  const cats=[...new Set([...VOLETS.map(v=>v.name), ...tools.map(t=>t.category||'Autres')])].filter(c=>tools.some(t=>(t.category||'Autres')===c));
+    <label class="app-search">${ic('search')}<input id="appQ" type="search" placeholder="Rechercher une application…" autocomplete="off" aria-label="Rechercher une application"><kbd>/</kbd></label>
+  </div></div>`;
   $('#pageSlot').innerHTML = `
-  <main class="home wrap">
-    <div class="home-grid">
-      <div class="home-col">
-        <section id="homeTracking"></section>
-        <section class="card" style="padding:20px">
-          <div class="sec-head"><div><div class="eyebrow">Accès rapide</div><h2>Mes outils</h2></div>
-          ${isAdmin()?`<a class="btn ghost sm" href="#/admin/outils">Gérer les outils</a>`:''}</div>
-          ${tools.length? cats.map(c=>{const v=voletOf(c), list=tools.filter(t=>(t.category||'Autres')===c); return `
-            <div class="volet" style="--vc:${v.color};--vs:${v.soft}">
-              <div class="volet-head"><span class="volet-dot"></span><h3>${esc(v.name)}</h3><span class="volet-desc">${esc(v.desc)}</span><span class="volet-n">${list.length}</span></div>
-              <div class="tools-grid">${list.map(toolCard).join('')}</div>
-            </div>`}).join('')
-          : `<div class="empty">Aucun outil n'est encore attribué à votre rôle.</div>`}
-        </section>
-      </div>
-      <div class="home-col"><section id="homeInfos"></section><section id="homeSlack"></section></div>
-    </div>
+  <main class="wrap launch">
+    <div class="launch-card" id="homeApps"></div>
+    <div class="home-row"><section id="homeTemps"></section><section id="homeInfos"></section><section id="homeSlack"></section></div>
     <section class="block" id="homePress"></section>
   </main>`;
-  document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>openTool(b.dataset.tool));
-  Tracking.renderHome(); Infos.renderHome(); SlackMod.renderHome(); Press.renderTeaser();
-}
-function toolCard(t){
-  const d=domainOf(t.url), fb=`onerror="this.replaceWith(document.createTextNode('${esc(initials(t.name))}'))"`;
-  const key = (t.icon||'').startsWith('svg:') ? t.icon.slice(4) : null;
-  const ico = key && ICONS[key] ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[key]}</svg>`
-    : t.icon ? `<img src="${esc(t.icon)}" alt="" ${fb}>`
-    : d ? `<img src="https://www.google.com/s2/favicons?domain=${esc(d)}&sz=128" alt="" ${fb}>` : esc(initials(t.name));
-  return `<button class="card tool" data-tool="${t.id}">
-    <span class="ico ${key?'picto':'brand'}">${ico}</span>
-    <span><b>${esc(t.name)}</b><small>${esc(t.desc||d)}</small></span>
-    <span class="ext">${t.mode==='tab'?'↗':'→'}</span></button>`;
+  Launcher.paint($('#homeApps'), $('#appQ'));
+  Temps.renderHome(); Infos.renderHome(); SlackMod.renderHome(); Press.renderTeaser();
 }
 
 /* ---------- Ouverture d'un outil ---------- */
@@ -647,21 +621,20 @@ function openTool(id){
 let hintTimer;
 function showViewer(t){
   const url=safeUrl(t.url), fr=$('#viewerFrame');
-  $('#viewer').classList.remove('hidden'); $('#fab').classList.add('in-tool');
+  $('#viewer').classList.remove('hidden'); document.body.classList.add('in-tool');
+  $('#hintOpen').href=url; document.title = t.name+' · Lewys Hub';
   if(fr.dataset.tool===t.id) return; // déjà affiché : on ne recharge pas
-  fr.dataset.tool=t.id;
-  Shell.beforeView(t).catch(()=>{}).then(()=>{ if(fr.dataset.tool===t.id) fr.src=url }); // le temps de rattacher le compte au module
-  $('#fabNewTab').href=url; $('#hintOpen').href=url;
-  document.title = t.name+' · Lewys Hub';
+  fr.dataset.tool=t.id; fr.dataset.ready='';
+  Shell.beforeView(t).catch(()=>{}).then(()=>{ if(fr.dataset.tool===t.id) fr.src=url });
   clearTimeout(hintTimer); $('#embedHint').classList.add('hidden');
-  if(!isInternal(t.url)) hintTimer=setTimeout(()=>$('#embedHint').classList.remove('hidden'),2500);
+  if(!isInternal(t.url)) hintTimer=setTimeout(()=>{ if(!fr.dataset.ready) $('#embedHint').classList.remove('hidden') },3500);
 }
 function hideViewer(){
-  $('#viewer').classList.add('hidden'); $('#fab').classList.remove('in-tool');
+  $('#viewer').classList.add('hidden'); document.body.classList.remove('in-tool');
   if($('#viewerFrame').dataset.tool){ $('#viewerFrame').dataset.tool=''; $('#viewerFrame').src='about:blank' } clearTimeout(hintTimer); $('#embedHint').classList.add('hidden');
   document.title='Lewys Hub';
 }
-$('#fabHome').onclick=$('#fabHome2').onclick=()=>location.hash='#/';
+function reloadTool(){ const fr=$('#viewerFrame'), t=DB.tools.find(x=>x.id===fr.dataset.tool); if(t){ fr.dataset.tool=''; showViewer(t) } }
 $('#hintClose').onclick=()=>$('#embedHint').classList.add('hidden');
 
 /* ---------- Profil ---------- */
@@ -687,7 +660,8 @@ function openProfile(forcePw){
         <div><label class="lbl">Nom complet</label><input class="input" id="pfName" value="${esc(ME.name)}"></div>
         <div><label class="lbl">Poste</label><input class="input" id="pfTitle" value="${esc(ME.title)}" placeholder="ex. Revenue manager senior"></div>
       </div>
-      <label class="lbl">Identifiant</label><input class="input" value="${esc(ME.login)}" disabled>
+      <div class="row2"><div><label class="lbl">Identifiant</label><input class="input" value="${esc(ME.login)}" disabled></div>
+      <div><label class="lbl">E-mail</label><input class="input" id="pfEmail" type="email" value="${esc(ME.email||'')}" placeholder="prenom@lewys.fr"></div></div>
     </div>
     <label class="lbl">${forcePw?'Nouveau mot de passe':'Nouveau mot de passe (facultatif)'}</label>
     <input class="input" type="password" id="pfPw" autocomplete="new-password" placeholder="8 caractères minimum">
@@ -703,7 +677,7 @@ function openProfile(forcePw){
     if(forcePw && !pw) return $('#pfErr').textContent='Merci de définir un mot de passe.';
     if(pw){ if(pw.length<8) return $('#pfErr').textContent='8 caractères minimum.'; if(pw!==pw2) return $('#pfErr').textContent='Les mots de passe ne correspondent pas.';
       ME.hash=await hashPass(pw); ME.mustChange=false; }
-    if(!forcePw){ ME.name=$('#pfName').value.trim()||ME.name; ME.title=$('#pfTitle').value.trim(); ME.photo=photo; }
+    if(!forcePw){ ME.name=$('#pfName').value.trim()||ME.name; ME.title=$('#pfTitle').value.trim(); ME.photo=photo; const em=$('#pfEmail').value.trim(); if(em!==(ME.email||'')){ ME.email=em; ME.emailSet=true } }
     save(); closeModal(); toast('Profil enregistré'); route();
   };
 }
@@ -712,84 +686,127 @@ function openProfile(forcePw){
 function renderAdmin(tab){
   if(!isAdmin()){ location.hash='#/'; return }
   tab = tab||'equipe';
-  $('#heroSlot').innerHTML=`<div class="wrap admin-head"><div class="eyebrow" style="color:var(--sable)">Administration</div><h1>Paramètres du Hub</h1><p>Gérez l'équipe, les outils visibles par rôle et les sources d'actualité.</p><div style="height:22px"></div></div>`;
-  const tabs=[['equipe','Équipe'],['outils','Outils & droits'],['actus','Actualités'],['connexions','Connexions & temps'],['message','Message d’équipe'],['sauvegarde','Sauvegarde & transfert']];
+  $('#heroSlot').innerHTML=`<div class="wrap admin-head"><div class="eyebrow" style="color:var(--lavande)">Administration</div><h1>Paramètres du Hub</h1><p>Comptes et accès, sécurité, outils visibles par rôle, connexions et sources d'actualité.</p><div style="height:22px"></div></div>`;
+  const tabs=[['equipe','Équipe & accès'],['securite','Sécurité'],['outils','Outils & droits'],['connexions','Connexions'],['actus','Actualités'],['message','Message d’équipe'],['sauvegarde','Sauvegarde & transfert']];
   $('#pageSlot').innerHTML=`<main class="wrap" style="padding-bottom:80px">
     <div class="admin-tabs">${tabs.map(([k,l])=>`<a class="tab ${k===tab?'on':''}" href="#/admin/${k}" style="text-decoration:none">${l}</a>`).join('')}</div>
     <div class="card panel" id="adminPanel"></div></main>`;
-  ({equipe:adminTeam,outils:adminTools,actus:adminFeeds,connexions:adminConnexions,message:adminMessage,sauvegarde:adminBackup}[tab]||adminTeam)();
+  ({equipe:adminTeam,securite:adminSecurity,outils:adminTools,actus:adminFeeds,connexions:adminConnexions,message:adminMessage,sauvegarde:adminBackup}[tab]||adminTeam)();
 }
-
+const mfaBadges = u => { const on=u.mfaOn||[]; const req=Remote.security&&(Remote.security.policy==='all'||(Remote.security.policy==='admins'&&u.role==='Administrateur'));
+  return on.length ? `<span class="mfa-badges">${on.map(k=>`<span class="mfa-b on">${{totp:'Application',email:'E-mail',sms:'SMS'}[k]}</span>`).join('')}</span>`
+    : `<span class="mfa-b ${req?'off':''}">${req?'À activer à la connexion':'Non activée'}</span>` };
 function adminTeam(){
   const P=$('#adminPanel');
-  P.innerHTML=`<div class="toolbar"><div><h2 style="font-size:20px">Équipe</h2><p class="note" style="margin:4px 0 0">Créez les comptes et attribuez un rôle. Chaque personne pourra ensuite modifier sa photo, son nom, son poste et son mot de passe.</p></div>
+  P.innerHTML=`<div class="toolbar"><div><h2 style="font-size:19px">Équipe & accès</h2><p class="note" style="margin:4px 0 0">Créez un compte par personne et choisissez son rôle : le rôle décide des outils visibles (onglet « Outils & droits »). Chacun modifie ensuite sa photo, son nom, son poste et son mot de passe.</p></div>
     <button class="btn" id="addUser">+ Ajouter une personne</button></div>
-    <div class="scroll-x"><table class="t"><thead><tr><th></th><th>Nom</th><th>Identifiant</th><th>Poste</th><th>Rôle</th><th></th></tr></thead><tbody>
+    <div class="scroll-x"><table class="t"><thead><tr><th></th><th>Nom</th><th>Identifiant</th><th>E-mail</th><th>Rôle</th><th>Double authentification</th><th></th></tr></thead><tbody>
     ${DB.users.map(u=>`<tr>
-      <td>${avatarHTML(u,'mini-av')}</td><td><b style="color:var(--nuit)">${esc(u.name)}</b>${u.mustChange?' <span class="chip gold" style="font-size:10.5px">mdp provisoire</span>':''}</td>
-      <td>${esc(u.login)}</td><td>${esc(u.title)}</td>
+      <td>${avatarHTML(u,'mini-av')}</td><td><b style="color:var(--nuit)">${esc(u.name)}</b><br><small style="color:var(--muted)">${esc(u.title||'')}</small>${u.mustChange?' <span class="chip gold" style="font-size:10.5px">mdp provisoire</span>':''}</td>
+      <td>${esc(u.login)}</td><td style="font-size:13px">${esc(u.email||'—')}</td>
       <td><select class="input" style="padding:7px 10px;min-width:160px" data-role="${u.id}" ${u.id===ME.id?'disabled':''}>${ROLES.map(r=>`<option ${r===u.role?'selected':''}>${r}</option>`).join('')}</select></td>
-      <td style="white-space:nowrap;text-align:right"><button class="btn ghost sm" data-reset="${u.id}">Réinitialiser mdp</button>
-      ${u.id!==ME.id?`<button class="btn danger sm" data-del="${u.id}">Supprimer</button>`:''}</td></tr>`).join('')}
+      <td>${mfaBadges(u)}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn ghost sm" data-edit="${u.id}">Modifier</button>
+      ${u.id!==ME.id?`<button class="btn danger sm" data-del="${u.id}" title="Supprimer le compte">✕</button>`:''}</td></tr>`).join('')}
     </tbody></table></div>`;
   P.querySelectorAll('[data-role]').forEach(s=>s.onchange=()=>{DB.users.find(u=>u.id===s.dataset.role).role=s.value;save();toast('Rôle mis à jour')});
   P.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const u=DB.users.find(x=>x.id===b.dataset.del); if(confirm(`Supprimer le compte de ${u.name} ?`)){DB.users=DB.users.filter(x=>x!==u);save();adminTeam()}});
-  P.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>userModal(DB.users.find(x=>x.id===b.dataset.reset)));
+  P.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>userModal(DB.users.find(x=>x.id===b.dataset.edit)));
   $('#addUser').onclick=()=>userModal(null);
 }
 function userModal(u){
   const tmp='Lewys-'+Math.random().toString(36).slice(2,7);
-  openModal(`<div class="eyebrow">Équipe</div><h2>${u?'Réinitialiser le mot de passe':'Nouvelle personne'}</h2>
-    ${u?`<p class="note">${esc(u.name)} devra choisir un nouveau mot de passe à sa prochaine connexion.</p>`:`
-    <div class="row2"><div><label class="lbl">Nom complet</label><input class="input" id="nuName"></div>
+  openModal(`<div class="eyebrow">Équipe & accès</div><h2>${u?esc(u.name):'Nouvelle personne'}</h2>
+    ${u?'':`<div class="row2"><div><label class="lbl">Nom complet</label><input class="input" id="nuName"></div>
     <div><label class="lbl">Poste</label><input class="input" id="nuTitle"></div></div>
     <div class="row2"><div><label class="lbl">Identifiant</label><input class="input" id="nuLogin" placeholder="ex. prenom.nom"></div>
     <div><label class="lbl">Rôle</label><select class="input" id="nuRole">${ROLES.map(r=>`<option ${r==='Revenue manager'?'selected':''}>${r}</option>`).join('')}</select></div></div>`}
-    <label class="lbl">Mot de passe provisoire</label><input class="input" id="nuPw" value="${tmp}">
-    <p class="note" style="margin-top:8px">Communiquez-le à la personne par un canal sûr.</p>
+    <div class="row2"><div><label class="lbl">E-mail</label><input class="input" id="nuEmail" type="email" value="${esc(u?u.email||'':'')}" placeholder="prenom@lewys.fr"></div>
+    <div><label class="lbl">Identifiant dans le Pilotage comptable</label><input class="input" id="nuCompta" value="${esc(u?u.comptaLogin||'':'')}" placeholder="${esc(u?u.login:'même que dans le Hub')}"></div></div>
+    <p class="note" style="margin-top:6px">L’e-mail sert à recevoir les codes de connexion si la personne choisit cette méthode. L’identifiant comptable n’est utile que s’il diffère de celui du Hub (connexion automatique au Pilotage comptable).</p>
+    ${u?`<label class="lg-trust" style="margin-top:4px"><input type="checkbox" id="nuReset"> Réinitialiser le mot de passe</label>`:''}
+    <div id="nuPwBox" ${u?'hidden':''}><label class="lbl">Mot de passe provisoire</label><input class="input" id="nuPw" value="${tmp}">
+    <p class="note" style="margin-top:8px">Communiquez-le à la personne par un canal sûr : elle le remplacera à sa première connexion.</p></div>
+    ${u&&(u.mfaOn||[]).length?`<div class="note lock" style="margin-top:12px">${ic('lock')}<span>Double authentification : ${(u.mfaOn||[]).map(k=>({totp:'application',email:'e-mail',sms:'SMS'}[k])).join(', ')}. Téléphone perdu ou changé ? <a href="#" id="nuMfa">Réinitialiser sa double authentification</a> : elle la réactivera à sa prochaine connexion.</span></div>`:''}
     <div class="err" id="nuErr"></div>
-    <div class="actions"><button class="btn ghost" id="nuCancel">Annuler</button><button class="btn" id="nuSave">${u?'Réinitialiser':'Créer le compte'}</button></div>`);
+    <div class="actions"><button class="btn ghost" id="nuCancel">Annuler</button><button class="btn" id="nuSave">${u?'Enregistrer':'Créer le compte'}</button></div>`);
   $('#nuCancel').onclick=closeModal;
+  if(u) $('#nuReset').onchange=e=>{$('#nuPwBox').hidden=!e.target.checked};
+  if($('#nuMfa')) $('#nuMfa').onclick=async e=>{ e.preventDefault(); if(!confirm(`Réinitialiser la double authentification de ${u.name} ?`)) return;
+    try{ await Remote.req('POST','/mfa/reset',{id:u.id}); u.mfaOn=[]; toast('Double authentification réinitialisée'); closeModal(); adminTeam() }catch(x){ $('#nuErr').textContent=x.message } };
   if(!u) $('#nuName').addEventListener('input',()=>{ $('#nuLogin').value=$('#nuName').value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim().replace(/\s+/g,'.').replace(/[^a-z0-9.\-]/g,'') });
   $('#nuSave').onclick=async()=>{
-    const pw=$('#nuPw').value; if(pw.length<8) return $('#nuErr').textContent='8 caractères minimum.';
-    if(u){ u.hash=await hashPass(pw); u.mustChange=true; }
+    const reset=!u||$('#nuReset').checked, pw=$('#nuPw').value; if(reset&&pw.length<8) return $('#nuErr').textContent='8 caractères minimum.';
+    const email=$('#nuEmail').value.trim(); if(email&&!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) return $('#nuErr').textContent='Adresse e-mail invalide.';
+    const compta=$('#nuCompta').value.trim().toLowerCase();
+    if(u){ if(reset){ u.hash=await hashPass(pw); u.mustChange=true }
+      if(email!==(u.email||'')){ u.email=email; u.emailSet=true } if(compta!==(u.comptaLogin||'')){ u.comptaLogin=compta; u.comptaSet=true } }
     else{
       const name=$('#nuName').value.trim(), login=$('#nuLogin').value.trim().toLowerCase();
       if(!name||!login) return $('#nuErr').textContent='Nom et identifiant requis.';
       if(DB.users.some(x=>x.login===login)) return $('#nuErr').textContent='Cet identifiant existe déjà.';
-      DB.users.push({id:uid(),login,hash:await hashPass(pw),name,title:$('#nuTitle').value.trim(),role:$('#nuRole').value,photo:'',mustChange:true});
+      DB.users.push({id:uid(),login,hash:await hashPass(pw),name,title:$('#nuTitle').value.trim(),role:$('#nuRole').value,photo:'',mustChange:true,email,comptaLogin:compta});
     }
-    save(); closeModal(); toast(u?'Mot de passe réinitialisé':'Compte créé'); adminTeam();
+    save(); closeModal(); toast(u?'Compte mis à jour':'Compte créé'); adminTeam();
   };
+}
+function adminSecurity(){
+  const P=$('#adminPanel'), sec=Remote.security||{policy:'all',trustDays:30,channels:{totp:true,email:false,sms:false}}, cur=(DB.security&&DB.security.require)||sec.policy, days=DB.security&&DB.security.trustDays!=null?DB.security.trustDays:sec.trustDays;
+  const ch=sec.channels||{};
+  const opt=(v,t,d)=>`<label class="sec-opt"><input type="radio" name="secReq" value="${v}" ${cur===v?'checked':''}><span><b>${t}</b><small>${d}</small></span></label>`;
+  const without=DB.users.filter(u=>!(u.mfaOn||[]).length);
+  P.innerHTML=`<h2 style="font-size:19px">Double authentification</h2>
+    <p class="note">En plus du mot de passe, un code à usage unique est demandé à la connexion : depuis une application sur le téléphone, par e-mail ou par SMS. Une personne qui n’a encore rien activé est guidée pas à pas à sa prochaine connexion.</p>
+    <div class="sec-grid">${opt('all','Obligatoire pour toute l’équipe','Recommandé : le Hub donne accès aux mails, au Drive, à Slack et aux données clients.')}${opt('admins','Obligatoire pour les administrateurs','Les autres comptes peuvent l’activer depuis « Mon compte → Sécurité ».')}${opt('off','Facultative','Chacun choisit de l’activer ou non.')}</div>
+    <label class="lbl">Appareils de confiance</label>
+    <select class="input" id="secDays" style="max-width:480px"><option value="30" ${days==30?'selected':''}>Ne plus demander de code pendant 30 jours (case à cocher)</option><option value="7" ${days==7?'selected':''}>Pendant 7 jours</option><option value="0" ${days==0?'selected':''}>Code demandé à chaque connexion</option></select>
+    <div style="margin-top:14px"><button class="btn" id="secSave">Enregistrer</button></div>
+    <h3 style="font-size:15px;margin:26px 0 6px">Méthodes disponibles</h3>
+    <div class="chan">${ic('phone')} Application sur le téléphone (Google Authenticator, Microsoft Authenticator…) <span class="st"><span class="mfa-b on">Prête</span></span></div>
+    <div class="chan">${ic('mail')} Code par e-mail <span class="st"><span class="mfa-b ${ch.email?'on':''}">${ch.email?'Prête':'À configurer'}</span></span></div>
+    <div class="chan">${ic('sms')} Code par SMS (facultatif) <span class="st"><span class="mfa-b ${ch.sms?'on':''}">${ch.sms?'Prête':'Non configurée'}</span></span></div>
+    ${ch.email&&ch.sms?'':`<details class="howto" style="margin-top:10px"><summary>Activer l’envoi des codes par e-mail ou SMS</summary><ol>
+      <li>Sur app.netlify.com, ouvrez le projet du Hub → <b>Project configuration → Environment variables</b>.</li>
+      <li>E-mail (par exemple un compte Google Workspace avec un « mot de passe d’application ») : ajoutez <code>SMTP_HOST</code> (smtp.gmail.com), <code>SMTP_PORT</code> (465), <code>SMTP_USER</code> (adresse d’envoi), <code>SMTP_PASS</code> (mot de passe d’application) et, si vous le souhaitez, <code>MAIL_FROM</code> (ex. <code>Lewys Hub &lt;hub@lewys.fr&gt;</code>).</li>
+      <li>SMS : un compte Twilio, puis <code>TWILIO_SID</code>, <code>TWILIO_TOKEN</code> et <code>TWILIO_FROM</code> (numéro d’envoi).</li>
+      <li>Redéployez le site (Deploys → Trigger deploy) : la méthode apparaît ici comme « Prête ».</li></ol></details>`}
+    <h3 style="font-size:15px;margin:26px 0 6px">Comptes sans double authentification</h3>
+    ${without.length?`<p class="note" style="margin:0">${without.map(u=>esc(u.name)).join(', ')}.${cur!=='off'?' Ils devront l’activer à leur prochaine connexion'+(cur==='admins'?' (administrateurs).':'.'):''}</p>`:'<p class="note" style="margin:0">Tous les comptes l’ont activée.</p>'}
+    <p class="note lock" style="margin-top:16px">${ic('lock')}<span>Téléphone perdu : Équipe & accès → Modifier → « Réinitialiser sa double authentification ». Les sessions durent 12 heures ; changer un mot de passe ou réinitialiser la double authentification annule les appareils de confiance de la personne.</span></p>`;
+  $('#secSave').onclick=()=>{ DB.security={require:P.querySelector('[name=secReq]:checked').value, trustDays:+$('#secDays').value}; save();
+    if(Remote.security){ Remote.security.policy=DB.security.require; Remote.security.trustDays=DB.security.trustDays } toast('Règles de sécurité enregistrées'); adminTeam&&0 };
 }
 
 function adminTools(){
-  const P=$('#adminPanel');
-  P.innerHTML=`<div class="toolbar"><div><h2 style="font-size:20px">Outils & droits d'accès</h2>
-    <p class="note" style="margin:4px 0 0">Cochez les rôles qui voient chaque outil. L'administrateur voit toujours tout. <br><b>Intégré</b> : l'outil s'ouvre dans le Hub avec le bouton Lewys. <b>Onglet</b> : pour les outils qui refusent l'intégration (la plupart des extranets et Google).</p></div>
+  const P=$('#adminPanel'), arch=DB.toolsArchive||[];
+  P.innerHTML=`<div class="toolbar"><div><h2 style="font-size:19px">Outils & droits d'accès</h2>
+    <p class="note" style="margin:4px 0 0">Cochez les rôles qui voient chaque outil (l'administrateur voit tout). <b>Intégré</b> : l'outil s'affiche dans le Hub, sous la barre Lewys. <b>Onglet</b> : il s'ouvre dans un nouvel onglet du navigateur.</p></div>
     <button class="btn" id="addTool">+ Ajouter un outil</button></div>
     <div class="scroll-x"><table class="t"><thead><tr><th>Ordre</th><th>Outil</th><th>Catégorie</th>${EDITABLE_ROLES.map(r=>`<th class="c">${r}</th>`).join('')}<th class="c">Ouverture</th><th></th></tr></thead><tbody>
     ${DB.tools.map((t,i)=>`<tr>
       <td style="white-space:nowrap"><button class="btn ghost sm" data-up="${i}" ${i===0?'disabled':''}>↑</button> <button class="btn ghost sm" data-down="${i}" ${i===DB.tools.length-1?'disabled':''}>↓</button></td>
-      <td><b style="color:var(--nuit)">${esc(t.name)}</b><br><small style="color:var(--muted)">${esc(domainOf(t.url))}</small></td>
+      <td><b style="color:var(--nuit)">${esc(t.name)}</b><br><small style="color:var(--muted)">${/^https?:/i.test(t.url||'')?esc(domainOf(t.url)):'page livrée avec le Hub'}</small></td>
       <td>${esc(t.category)}</td>
       ${EDITABLE_ROLES.map(r=>`<td class="c"><input type="checkbox" data-perm="${t.id}" data-r="${r}" ${(t.roles||[]).includes(r)?'checked':''}></td>`).join('')}
       <td class="c"><select class="input" style="padding:6px 8px;width:auto" data-mode="${t.id}"><option value="embed" ${t.mode==='embed'?'selected':''}>Intégré</option><option value="tab" ${t.mode==='tab'?'selected':''}>Onglet</option></select></td>
       <td style="white-space:nowrap;text-align:right"><button class="btn ghost sm" data-edit="${t.id}">Modifier</button> <button class="btn danger sm" data-tdel="${t.id}">✕</button></td></tr>`).join('')}
-    </tbody></table></div>`;
+    </tbody></table></div>
+    <p class="note" style="margin-top:14px">« Temps & rentabilité », Mails, Slack, Infos & agenda, l’Espace LEWYS et la revue de presse font partie du Hub : ils n’apparaissent pas ici. Les droits de « Temps & rentabilité » se règlent dans l’outil (onglet Réglages).</p>
+    ${arch.length?`<h3 style="font-size:15px;margin:22px 0 6px">Outils retirés lors de la refonte</h3><p class="note" style="margin:0 0 8px">Conservés au cas où : un clic les remet dans le Hub, avec leurs anciens droits.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${arch.map((t,i)=>`<button class="btn ghost sm" data-restore="${i}">${ic('plus')} ${esc(t.name)}</button>`).join('')}</div>`:''}`;
   P.querySelectorAll('[data-perm]').forEach(c=>c.onchange=()=>{const t=DB.tools.find(x=>x.id===c.dataset.perm); t.roles=t.roles||[];
     if(c.checked) t.roles.push(c.dataset.r); else t.roles=t.roles.filter(r=>r!==c.dataset.r); save(); toast('Droits mis à jour')});
   P.querySelectorAll('[data-mode]').forEach(s=>s.onchange=()=>{DB.tools.find(x=>x.id===s.dataset.mode).mode=s.value;save();toast('Mode d’ouverture mis à jour')});
   const move=(i,d)=>{const a=DB.tools;[a[i],a[i+d]]=[a[i+d],a[i]];save();adminTools()};
   P.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>move(+b.dataset.up,-1));
   P.querySelectorAll('[data-down]').forEach(b=>b.onclick=()=>move(+b.dataset.down,1));
-  P.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{const t=DB.tools.find(x=>x.id===b.dataset.tdel); if(confirm(`Supprimer « ${t.name} » ?`)){DB.tools=DB.tools.filter(x=>x!==t);save();adminTools()}});
+  P.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{const t=DB.tools.find(x=>x.id===b.dataset.tdel); if(confirm(`Retirer « ${t.name} » du Hub ? Il restera dans « Outils retirés ».`)){DB.tools=DB.tools.filter(x=>x!==t);DB.toolsArchive=[...(DB.toolsArchive||[]),t];save();adminTools()}});
   P.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>toolModal(DB.tools.find(x=>x.id===b.dataset.edit)));
+  P.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>{const t=arch[+b.dataset.restore]; DB.toolsArchive=arch.filter(x=>x!==t); DB.tools.push({...t,id:t.id||uid(),category:VOLETS.some(v=>v.name===t.category)?t.category:'Pilotage & gestion'}); save(); toast('« '+t.name+' » rétabli'); adminTools()});
   $('#addTool').onclick=()=>toolModal(null);
 }
 function toolModal(t){
-  const cats=[...new Set([...VOLETS.map(v=>v.name),...DB.tools.map(x=>x.category).filter(Boolean)])];
+  const cats=[...new Set([...VOLETS.filter(v=>v.name!=='Au quotidien'&&v.name!=='Réglages').map(v=>v.name),...DB.tools.map(x=>x.category).filter(Boolean)])];
   const v=t||{name:'',url:'https://',desc:'',category:'',roles:[...EDITABLE_ROLES],mode:'embed',icon:''};
   openModal(`<div class="eyebrow">Outils</div><h2>${t?'Modifier l’outil':'Nouvel outil'}</h2>
     <label class="lbl">Nom</label><input class="input" id="tName" value="${esc(v.name)}">
@@ -852,7 +869,7 @@ function adminBackup(){
   return;
   }
   P.innerHTML=`<h2 style="font-size:20px">Transférer depuis l’ancien Hub</h2>
-    <p class="note">Récupère toutes les données de l’ancienne adresse : comptes et droits, outils, heures saisies, Suivi client, Budget, Groupes, Audits, notes, signatures, revue de presse, réglages Slack et Notion. <b>Les données actuelles de ce Hub sont remplacées</b> ; vous gardez votre mot de passe actuel. Les autres personnes retrouvent leur ancien mot de passe.</p>
+    <p class="note">Récupère toutes les données de l’ancienne adresse : comptes et droits, outils, heures saisies (reprises dans Temps & rentabilité), Suivi client, Budget, Groupes, Audits, notes, signatures, revue de presse, réglages Slack et Notion. <b>Les données actuelles de ce Hub sont remplacées</b> ; vous gardez votre mot de passe actuel. Les autres personnes retrouvent leur ancien mot de passe.</p>
     <div class="row2"><div><label class="lbl">Adresse de l’ancien Hub</label><input class="input" id="trUrl" value="https://lewys-hub-officiel.netlify.app"></div>
     <div><label class="lbl">Identifiant administrateur sur l’ancien Hub</label><input class="input" id="trLogin" value="${esc(ME.login)}" autocomplete="off"></div></div>
     <label class="lbl">Mot de passe sur l’ancien Hub</label><input class="input" type="password" id="trPw" autocomplete="off">
@@ -868,7 +885,7 @@ function adminBackup(){
   const done=async r=>{
     if(r.partial||(r.reset&&r.reset.length)){ const m=$('#trMsg'); if(m) m.innerHTML=`<b>Transfert terminé</b> (${r.keys} éléments).${r.partial?' L’ancien Hub étant d’une version antérieure, ces éléments n’ont pas pu être repris : '+esc(r.missing.join(', '))+'.':''}${r.reset&&r.reset.length?' <b>Mots de passe à réinitialiser</b> dans l’onglet Équipe pour : '+esc(r.reset.join(', '))+'.':''}`;
       try{ Remote.apply(await Remote.req('GET','/state')); Remote.afterLoad() }catch(e){} Shell.refresh(); toast('Transfert terminé'); return }
-    toast(r.keys+' éléments transférés'); try{ Remote.apply(await Remote.req('GET','/state')); Remote.afterLoad() }catch(e){} Shell.refresh(); Suivi.reloadIfOpen&&Suivi.reloadIfOpen(); setTimeout(()=>location.reload(),900) };
+    toast(r.keys+' éléments transférés'); try{ Remote.apply(await Remote.req('GET','/state')); Remote.afterLoad() }catch(e){} Shell.refresh(); setTimeout(()=>location.reload(),900) };
   $('#trGo').onclick=async()=>{
     const url=$('#trUrl').value.trim().replace(/\/+$/,''), login=$('#trLogin').value.trim().toLowerCase(), pw=$('#trPw').value, msg=$('#trMsg');
     if(!url||!login||!pw){ msg.textContent='Renseignez l’adresse, l’identifiant et le mot de passe.'; return }
@@ -887,7 +904,6 @@ function adminBackup(){
 function route(){
   if(!ME) return;
   const h=location.hash.replace(/^#\/?/,'').split('/');
-  $('#navAdmin').classList.toggle('hidden',!isAdmin());
   // Page interne ouverte directement (ex. budget.html) : elle renvoie ici pour passer par le Hub
   if(h[0]==='page'){
     const file=decodeURIComponent(h[1]||'');
@@ -908,13 +924,12 @@ function route(){
   else if(h[0]==='mails'){ document.title='Mails · Lewys Hub'; MailMod.renderPage(h[1]) }
   else if(h[0]==='slack'){ document.title='Slack · Lewys Hub'; SlackMod.renderPage(h[1]) }
   else if(h[0]==='presse'){ document.title='Revue de presse · Lewys Hub'; Press.renderPage() }
+  else if(h[0]==='temps'){ document.title='Temps & rentabilité · Lewys Hub'; Temps.route(h.slice(1)) }
   else if(h[0]==='espace'){ Espace.route('shared', h.slice(1)); return }
   else if(h[0]==='perso'){ Espace.route('me', h.slice(1)); return }
   else renderHome();
 }
 window.addEventListener('hashchange',route);
-$('#navProfile').onclick=()=>openProfile(false);
-$('#navLogout').onclick=logout;
 
 function start(){
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
