@@ -274,7 +274,7 @@ export function createApi(kv, opts = {}){
      SLACK & NOTION — comptes personnels reliés au Hub
      Les jetons d'accès restent sur le serveur : le navigateur ne les voit jamais.
      ========================================================= */
-  const SLACK_SCOPES = 'channels:read,groups:read,im:read,mpim:read,channels:history,groups:history,im:history,mpim:history,users:read,chat:write,search:read';
+  const SLACK_SCOPES = 'channels:read,groups:read,im:read,mpim:read,channels:history,groups:history,im:history,mpim:history,users:read,search:read';
   const pubConn = (c, cfg) => ({ slack:c.slack ? { name:c.slack.name, team:c.slack.team, teamId:c.slack.teamId } : null, notion:c.notion ? { workspace:c.notion.workspace } : null,
     slackReady:!!(cfg.slackClientId && cfg.slackClientSecret), notionReady:!!(cfg.notionClientId && cfg.notionClientSecret) });
   const gone = prov => new HttpError(428, (prov === 'slack' ? 'Slack' : 'Notion') + ' : reconnectez votre compte dans « Mes connexions ».');
@@ -395,8 +395,6 @@ export function createApi(kv, opts = {}){
       if(b === 'history' && m === 'GET'){ const ch = url.searchParams.get('channel'); if(!/^[A-Z0-9]{6,20}$/.test(ch || '')) throw new HttpError(400, 'Conversation inconnue.');
         const j = await slack(c0.token, 'conversations.history', { channel:ch, limit:'50' });
         return json({ messages:(j.messages || []).filter(keepMsg).map(x => slackMsg(x, users, c0.userId)).reverse() }) }
-      if(b === 'send' && m === 'POST'){ const inc = await body(); if(!/^[A-Z0-9]{6,20}$/.test(inc.channel || '') || !String(inc.text || '').trim()) throw new HttpError(400, 'Message vide.');
-        const j = await slack(c0.token, 'chat.postMessage', { channel:inc.channel, text:str(inc.text, 4000) }); return json({ ts:j.ts }) }
       if(b === 'mine' && m === 'GET'){   // messages écrits par la personne un jour donné (bouton IA de la saisie des heures)
         const day = str(url.searchParams.get('day'), 10), oldest = +url.searchParams.get('oldest') || 0, latest = +url.searchParams.get('latest') || 0;
         if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !oldest || !latest || latest - oldest > 2 * 86400) throw new HttpError(400, 'Jour invalide.');

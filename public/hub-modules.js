@@ -38,9 +38,6 @@ const Launcher = {
     const out = [], T = typeof Temps !== 'undefined' ? Temps : null;
     const b = (id, name, desc, href, icon, cat, extra) => out.push(Object.assign({ id, name, desc, href, icon, cat }, extra || {}));
     b('infos', 'Infos & agenda', 'Agenda, mails à traiter, notes', '#/infos', 'calendar', 'Au quotidien');
-    b('mails', 'Mails', 'Votre messagerie Gmail', '#/mails', 'mail', 'Au quotidien', { n:MailMod.count() });
-    b('slack', 'Slack', 'Conversations de l’équipe', '#/slack', 'sms', 'Au quotidien', { n:SlackMod.count() });
-    if(typeof Espace !== 'undefined'){ b('espace', 'Espace LEWYS', 'Pages partagées, fiches hôtels', '#/espace', 'book', 'Au quotidien'); b('perso', 'Mon espace', 'Vos pages et tableaux privés', '#/perso', 'board', 'Au quotidien') }
     b('presse', 'Revue de presse', 'L’actualité utile au métier', '#/presse', 'news', 'Au quotidien');
     b('mira', 'Mira', 'Assistante IA (Claude)', null, 'spark', 'Au quotidien', { action:() => Mira.open(), color:'#B28958' });
     if(T && T.canUse()) b('temps', 'Temps & rentabilité', T.full() ? 'Saisie, profils clients, rentabilité' : 'Saisie de vos heures', '#/temps', 'temps', 'Revenue Management', { n:T.todoCount() });
@@ -80,17 +77,19 @@ const Launcher = {
     L.onclick = e => { if(e.target === L) this.close() };
   },
   close(){ const L = document.getElementById('launcher'); if(!L || L.hidden) return; L.hidden = true; L.innerHTML = ''; document.getElementById('navApps').classList.remove('on') },
-  toggle(){ const home = !location.hash.replace(/^#\/?/, ''); if(home && !this.isOpen()){ const q = document.getElementById('appQ'); if(q) q.focus(); return } this.isOpen() ? this.close() : this.open() }
+  /* les 9 points ramènent au menu de base (accueil) */
+  home(focus){ this.close(); const q = () => { const i = document.getElementById('appQ'); if(i && focus) i.focus() };
+    if(location.hash.replace(/^#\/?/, '')){ location.hash = '#/'; if(focus) setTimeout(q, 60) } else { window.scrollTo({ top:0, behavior:'smooth' }); q() } }
 };
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const Shell = {
   start(){
     Mira.load(); this.refresh();
-    clearInterval(this._t); let n = 0; this._t = setInterval(() => { Temps.remindCheck(); if(Remote.on && ++n % 2 === 0) Remote.pull(); if(n % 5 === 0 && !location.hash.startsWith('#/mails')) MailMod.refreshCount() }, 60000);
+    clearInterval(this._t); let n = 0; this._t = setInterval(() => { Temps.remindCheck(); if(Remote.on && ++n % 2 === 0) Remote.pull() }, 60000);
     setTimeout(() => Temps.remindCheck(), 1500);
     const $id = i => document.getElementById(i);
-    $id('navApps').onclick = () => Launcher.toggle();
+    $id('navApps').onclick = () => Launcher.home(false);
     $id('navMira').onclick = () => { this.menu(null); Mira.toggle() };
     $id('navBell').onclick = e => { e.stopPropagation(); this.menu(this.open === 'bell' ? null : 'bell') };
     $id('navUser').onclick = e => { e.stopPropagation(); this.menu(this.open === 'user' ? null : 'user') };
@@ -99,27 +98,24 @@ const Shell = {
       document.addEventListener('keydown', e => {
         if(e.key === 'Escape'){ if(this.open) this.menu(null); else if(Launcher.isOpen()) Launcher.close() }
         if(e.key === '/' && ME && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable && !document.getElementById('modalSlot').innerHTML){
-          e.preventDefault(); const q = document.getElementById('appQ'); if(q && !Launcher.isOpen()) q.focus(); else Launcher.open() }
+          e.preventDefault(); Launcher.home(true) }
       });
       ComptaLink.listen();
     }
-    SlackMod.start(); MailMod.threads = null; MailMod.st = null; setTimeout(() => MailMod.refreshCount(), 2500);
   },
-  stop(){ clearInterval(this._t); SlackMod.stop(); Mira.close(); if(Mira.ctl) Mira.ctl.abort(); this.menu(null); Launcher.close() },
+  stop(){ clearInterval(this._t); Mira.close(); if(Mira.ctl) Mira.ctl.abort(); this.menu(null); Launcher.close() },
   /* application affichée : nom, pictogramme, menu propre */
   current(){
     const h = location.hash.replace(/^#\/?/, '').split('/'), k = h[0];
     if(k === 'outil'){ const t = DB.tools.find(x => x.id === h[1]); if(t) return { name:t.name, glyph:toolGlyph(t),
       menu:`<a href="${esc(safeUrl(t.url) || '#')}" target="_blank" rel="noopener">${ic('ext')} Ouvrir dans un onglet</a><button type="button" id="navReload">${ic('refresh')} Recharger</button>` } }
     if(k === 'temps' && typeof Temps !== 'undefined') return { name:'Temps & rentabilité', glyph:ic('temps'), menu:Temps.navMenu(h[1]) };
-    const named = { infos:['Infos & agenda', 'calendar'], mails:['Mails', 'mail'], slack:['Slack', null], presse:['Revue de presse', 'news'], espace:['Espace LEWYS', 'book'], perso:['Mon espace', 'board'], admin:['Administration', 'settings'], notion:['Notion', null] }[k];
+    const named = { infos:['Infos & agenda', 'calendar'], presse:['Revue de presse', 'news'], admin:['Administration', 'settings'] }[k];
     if(named) return { name:named[0], glyph:named[1] ? ic(named[1]) : `<img src="${esc(APP_ICON[k] || '')}" alt="">`, menu:'' };
     return { name:'Accueil', glyph:ic('home'), menu:'' };
   },
   todo(){ const items = []; const T = typeof Temps !== 'undefined' ? Temps : null;
     if(T && T.todoCount()) items.push({ href:'#/temps', icon:'temps', label:T.todoLabel(), em:'à faire', cls:'warn' });
-    if(MailMod.count()) items.push({ href:'#/mails', icon:'mail', label:'Mails en attente de réponse', em:MailMod.count() });
-    SlackMod.unread.slice(0, 6).forEach(u => items.push({ href:'#/slack/' + u.id, img:APP_ICON.slack, label:(u.kind === 'im' || u.kind === 'mpim' ? '' : '# ') + u.name, em:u.messages.length + (u.more ? '+' : '') }));
     return items },
   refresh(){
     if(!ME) return;
@@ -219,12 +215,10 @@ const Infos = {
   },
   time(e){ return e.journee ? 'Journée' : new Date(e.debut).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) },
   eventRow(e){ return `<a class="ev" href="${esc(e.lien || '#')}" target="_blank" rel="noopener"><span class="ev-t">${this.time(e)}</span><span class="ev-b"><b>${esc(e.titre)}</b>${e.lieu || e.participants.length ? `<small>${e.lieu ? ic('pin') + esc(e.lieu.slice(0, 60)) : ''}${e.lieu && e.participants.length ? ' · ' : ''}${esc(e.participants.slice(0, 3).join(', '))}${e.participants.length > 3 ? '…' : ''}</small>` : ''}</span>${e.visio ? '<em class="ev-v">Visio</em>' : ''}</a>` },
-  mailRow(m){ const from = m.de.replace(/<.*>/, '').replace(/"/g, '').trim() || m.de;
-    return `<a class="ml" href="#/mails/${esc(m.threadId)}"><span class="ml-av">${esc(initials(from))}</span><span class="ml-b"><b>${esc(from)}</b><span>${esc(m.objet)}</span><small>${esc(m.extrait.slice(0, 110))}</small></span><time>${timeAgo(new Date(m.date).getTime())}</time></a>` },
   noteRow(n){ const late = n.due && !n.done && n.due < Tracking.dayKey(new Date());
     return `<div class="nt ${n.done ? 'done' : ''}"><input type="checkbox" data-nt="${n.id}" ${n.done ? 'checked' : ''} aria-label="Fait"><span class="nt-b">${esc(n.text)}<small>${n.by === 'mira' ? '<em class="by-mira">Mira</em>' : ''}${n.due ? `<span class="${late ? 'late' : ''}">Échéance ${new Date(n.due + 'T12:00:00').toLocaleDateString('fr-FR', { day:'numeric', month:'short' })}</span>` : ''}</small></span><button data-ntdel="${n.id}" title="Supprimer" aria-label="Supprimer">${ic('trash')}</button></div>` },
   googleCTA(small){ const linked = Google.linked();
-    return `<div class="gcta ${small ? 'sm' : ''}">${ic('calendar')}<div><b>${linked ? 'Session Google expirée' : 'Connectez votre compte Google'}</b><span>${linked ? 'Reconnectez-vous pour afficher votre agenda et vos mails.' : 'Pour afficher ici votre agenda et vos mails à traiter (lecture seule).'}</span></div><button class="btn sm" data-gconn>${linked ? 'Reconnecter' : 'Connecter'}</button></div>` },
+    return `<div class="gcta ${small ? 'sm' : ''}">${ic('calendar')}<div><b>${linked ? 'Session Google expirée' : 'Connectez votre compte Google'}</b><span>${linked ? 'Reconnectez-vous pour afficher votre agenda.' : 'Pour afficher ici votre agenda (lecture seule).'}</span></div><button class="btn sm" data-gconn>${linked ? 'Reconnecter' : 'Connecter'}</button></div>` },
   wire(root){
     root.querySelectorAll('[data-nt]').forEach(c => c.onchange = () => this.toggle(c.dataset.nt));
     root.querySelectorAll('[data-ntdel]').forEach(b => b.onclick = () => this.remove(b.dataset.ntdel));
@@ -262,12 +256,10 @@ const Infos = {
       else if(data.events.error) agenda = `<p class="note">${esc(data.events.error)}</p>`;
       else { const td = data.events.filter(e => sameDay(new Date(e.debut), today) || e.journee && e.debut <= Tracking.dayKey(today) && e.fin > Tracking.dayKey(today)), next = data.events.find(e => !td.includes(e));
         agenda = td.length ? td.map(e => this.eventRow(e)).join('') : `<p class="quiet">Rien à l’agenda aujourd’hui.${next ? ' Prochain rendez-vous : <b>' + esc(next.titre) + '</b>, ' + new Date(next.debut).toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'short' }) + '.' : ''}</p>` }
-      const mails = data && Array.isArray(data.mails) ? data.mails : null;
       el.innerHTML = `<div class="card infos">
         <div class="sec-head"><div><div class="eyebrow">Mira vous informe</div><h2>Infos & agenda</h2></div><a class="btn ghost sm" href="#/infos">Tout voir</a></div>
         ${b ? `<div class="brief">${md(this.briefParts(b).top)}</div>` : Claude.connected() ? `<div class="brief wait" id="hBrief"><span class="dots"><i></i><i></i><i></i></span> Mira prépare votre point du jour…</div>` : ''}
         <h3 class="mini">${ic('calendar')} Aujourd’hui</h3><div class="evs">${agenda}</div>
-        ${mails ? `<h3 class="mini">${ic('mail')} Mails à traiter <em>${mails.length}${mails.length >= 12 ? '+' : ''}</em></h3><div class="mls">${mails.slice(0, 3).map(m => this.mailRow(m)).join('') || '<p class="quiet">Boîte de réception à jour.</p>'}</div>` : ''}
         <h3 class="mini">${ic('check')} À ne pas oublier</h3>
         <div class="nts">${notes.map(n => this.noteRow(n)).join('') || '<p class="quiet">Aucune note pour le moment.</p>'}</div>
         <form class="nt-add" data-noteform><input class="input" name="t" placeholder="Ajouter une note…" maxlength="200" required><button class="btn sm" aria-label="Ajouter">${ic('plus')}</button></form></div>`;
@@ -278,18 +270,17 @@ const Infos = {
     if(!b && Claude.connected()) this.makeBrief().then(() => this.renderHome()).catch(e => { const w = document.getElementById('hBrief'); if(w) w.textContent = 'Point du jour indisponible : ' + e.message });
   },
   async renderPage(keep){
-    if(!keep) Shell.head('Mira vous informe', 'Infos & agenda', 'Votre agenda, vos mails à traiter, vos notes et le journal hôtelier du jour.', `<button class="btn white sm" id="infRefresh">${ic('refresh')} Actualiser</button>`);
+    if(!keep) Shell.head('Mira vous informe', 'Infos & agenda', 'Votre agenda, vos notes et le journal hôtelier du jour.', `<button class="btn white sm" id="infRefresh">${ic('refresh')} Actualiser</button>`);
     const slot = document.getElementById('pageSlot'); const b = this.brief();
     const paint = data => {
       if(!location.hash.startsWith('#/infos')) return;
       const notes = this.notes(), open = notes.filter(n => !n.done), done = notes.filter(n => n.done);
-      let agenda = '', mails = '';
-      if(!data){ agenda = this.googleCTA(); mails = this.googleCTA() }
+      let agenda = '';
+      if(!data){ agenda = this.googleCTA() }
       else {
         if(data.events.error) agenda = `<p class="note">${esc(data.events.error)}</p>`;
         else { const groups = {}; data.events.forEach(e => { const k = String(e.debut).slice(0, 10); (groups[k] = groups[k] || []).push(e) });
           agenda = Object.keys(groups).sort().map(k => { const d = new Date(k + 'T12:00:00'); return `<div class="ev-day"><h4>${sameDay(d, new Date()) ? 'Aujourd’hui' : d.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' })}</h4>${groups[k].map(e => this.eventRow(e)).join('')}</div>` }).join('') || '<p class="quiet">Aucun rendez-vous dans les 7 prochains jours.</p>' }
-        mails = data.mails.error ? `<p class="note">${esc(data.mails.error)}</p>` : data.mails.map(m => this.mailRow(m)).join('') || '<p class="quiet">Aucun mail non lu cette semaine. Boîte à jour.</p>';
       }
       const parts = b ? this.briefParts(b) : null;
       slot.innerHTML = `<main class="wrap mod" id="infosPage"><div class="inf-grid">
@@ -301,8 +292,6 @@ const Infos = {
           <section class="card pad"><div class="sec-head"><div><div class="eyebrow">7 prochains jours</div><h2>Agenda</h2></div></div><div class="evs">${agenda}</div></section>
         </div>
         <div class="inf-col">
-          <section class="card pad"><div class="sec-head"><div><div class="eyebrow">Non lus · 7 derniers jours</div><h2>Mails à traiter</h2></div>${data && Array.isArray(data.mails) ? `<span class="count">${data.mails.length}${data.mails.length >= 12 ? '+' : ''}</span>` : ''}</div><div class="mls">${mails}</div>
-            ${data ? `<p class="note lock" style="margin-top:12px">${ic('lock')} <span>Cliquer sur un mail l’ouvre dans le module Mails du Hub, où vous préparez votre réponse.</span></p>` : ''}</section>
           <section class="card pad"><div class="sec-head"><div><div class="eyebrow">Vos notes et celles de Mira</div><h2>À ne pas oublier</h2></div><span class="count">${open.length}</span></div>
             <form class="nt-add full" data-noteform><input class="input" name="t" placeholder="Nouvelle note…" maxlength="200" required><input class="input" type="date" name="d" aria-label="Échéance"><button class="btn sm">Ajouter</button></form>
             <div class="nts">${open.map(n => this.noteRow(n)).join('') || '<p class="quiet">Aucune note en cours. Vous pouvez aussi demander à Mira : « note-moi de relancer tel client vendredi ».</p>'}</div>
@@ -461,7 +450,7 @@ const DriveModule = {
     const st = this.st, slot = document.getElementById('pageSlot');
     Shell.head('Google Drive', t.name, Google.ready() ? 'Drive du compte ' + Google.email() + ' · navigation et consultation dans le Hub.' : 'Parcourez le Drive de votre compte Google sans quitter le Hub.', `<a class="btn white sm" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener">Ouvrir dans Drive ${ic('ext')}</a>`);
     if(!Google.ready()){
-      slot.innerHTML = `<main class="wrap mod"><div class="card pad">${Infos.googleCTA().replace('Pour afficher ici votre agenda et vos mails à traiter (lecture seule).', 'Pour parcourir votre Drive directement dans le Hub.').replace('Reconnectez-vous pour afficher votre agenda et vos mails.', 'Reconnectez-vous pour parcourir votre Drive.')}</div>
+      slot.innerHTML = `<main class="wrap mod"><div class="card pad">${Infos.googleCTA().replace('Pour afficher ici votre agenda (lecture seule).', 'Pour parcourir votre Drive directement dans le Hub.').replace('Reconnectez-vous pour afficher votre agenda.', 'Reconnectez-vous pour parcourir votre Drive.')}</div>
         <div class="card dr-fallback"><iframe title="${esc(t.name)}" src="https://drive.google.com/embeddedfolderview?id=${esc(rootId)}#list"></iframe></div></main>`;
       Infos.wire(slot); return;
     }

@@ -73,9 +73,8 @@ b,strong{font-weight:700}
 .nav-apps{width:40px;height:40px;border-radius:var(--r-s);border:0;background:none;color:#fff;cursor:pointer;display:grid;place-items:center;flex-shrink:0}
 .nav-apps:hover,.nav-apps.on{background:rgba(255,255,255,.14)}
 .nav-apps svg{width:20px;height:20px}
-.nav-brand{display:flex;align-items:center;height:40px;padding:0 6px;border-radius:var(--r-s);text-decoration:none;color:#fff;flex-shrink:0}
+.nav-brand{display:flex;align-items:center;height:40px;padding:0 8px 0 6px;color:#fff;flex-shrink:0;cursor:default;user-select:none}
 .nav-brand svg{height:24px;width:auto;display:block}
-.nav-brand:hover{background:rgba(255,255,255,.08)}
 .nav-sep{width:1px;height:22px;background:rgba(255,255,255,.22);margin:0 6px}
 .nav-app{display:flex;align-items:center;gap:8px;min-width:0;font-weight:700;font-size:14.5px;white-space:nowrap}
 .nav-app b{overflow:hidden;text-overflow:ellipsis}
@@ -134,10 +133,10 @@ b,strong{font-weight:700}
 .launch{margin-top:-46px;position:relative}
 .launch-card{background:#fff;border-radius:var(--r-l);box-shadow:var(--shadow);padding:22px 24px 10px}
 .l-cat{margin-bottom:18px}
-.l-cat h2{font-family:var(--fz);font-weight:400;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;display:flex;align-items:center;gap:10px}
-.l-cat h2::after{content:"";flex:1;height:1px;background:var(--line)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px 8px}
-.tile{display:flex;flex-direction:column;align-items:center;gap:9px;padding:12px 6px 10px;border-radius:var(--r-l);border:0;background:none;cursor:pointer;text-decoration:none;color:var(--texte);position:relative;transition:background .15s}
+.l-cat h2{font-family:var(--fz);font-weight:400;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;display:flex;align-items:center;justify-content:center;gap:12px;text-align:center}
+.l-cat h2::before,.l-cat h2::after{content:"";flex:1;height:1px;background:var(--line)}
+.tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px}
+.tile{width:124px;display:flex;flex-direction:column;align-items:center;gap:9px;padding:12px 6px 10px;border-radius:var(--r-l);border:0;background:none;cursor:pointer;text-decoration:none;color:var(--texte);position:relative;transition:background .15s}
 .tile:hover,.tile:focus-visible,.tile.sel{background:var(--bg);outline:none}
 .tile .t-ico{width:64px;height:64px;border-radius:var(--r-l);display:grid;place-items:center;background:var(--tc,var(--electrik));color:var(--tf,#fff);box-shadow:0 6px 18px rgba(46,46,48,.12);transition:transform .15s,box-shadow .15s;overflow:hidden}
 .tile:hover .t-ico{transform:translateY(-3px);box-shadow:0 12px 24px rgba(55,33,202,.22)}
@@ -149,7 +148,7 @@ b,strong{font-weight:700}
 .tile .t-ext{position:absolute;top:8px;right:14px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18);display:grid;place-items:center;color:var(--muted)}
 .tile .t-ext .ic{width:11px;height:11px}
 .tile .t-n{position:absolute;top:6px;left:calc(50% + 18px);min-width:20px;height:20px;border-radius:10px;background:var(--or);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 5px;font-style:normal;box-shadow:0 0 0 2px #fff;letter-spacing:0}
-.tiles-empty{color:var(--muted);font-size:14px;padding:14px 0 22px}
+.tiles-empty{color:var(--muted);font-size:14px;padding:14px 0 22px;text-align:center}
 #launcher{position:fixed;inset:var(--nav-h) 0 0 0;z-index:74;background:rgba(242,242,244,.97);backdrop-filter:blur(8px);overflow:auto;padding:26px 0 60px}
 #launcher[hidden]{display:none}
 #launcher .launch-card{max-width:1100px;margin:0 auto}
@@ -207,8 +206,8 @@ b,strong{font-weight:700}
   .nav-menu{display:none}
   .nav-btn.mira span,#connDots{display:none}
   .home-hero h1{font-size:22px}
-  .tiles{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+  .tile{width:96px}
   .tile .t-ico{width:56px;height:56px}
   .launch-card{padding:16px 12px 6px}
 }
-@media (max-width:520px){ .nav-brand{display:none} .nav-sep{display:none} }
+@media (max-width:520px){ .nav-sep{display:none} .nav-brand svg{height:20px} }

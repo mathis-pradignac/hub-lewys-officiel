@@ -1,7 +1,7 @@
 /* =========================================================
    LEWYS HUB — Slack et Notion
    Chaque personne relie son propre compte. Les accès restent sur le serveur du Hub.
-   - Slack : lire ses conversations et y répondre depuis le Hub, notifications des nouveaux messages.
+   - Slack : source de Mira et du bouton IA de la saisie des heures (lecture seule).
    - Notion : parcourir et lire ses pages dans le Hub (lecture seule).
    Mira peut LIRE Slack et Notion ; elle ne peut rien y écrire.
    ========================================================= */
@@ -23,9 +23,8 @@ const Apps = {
       const on = e => { if(e.origin === location.origin && e.data && e.data.lewysHub === 'oauth') done() };
       const t = setInterval(() => { if(w.closed) done() }, 700); addEventListener('message', on) });
     const c = await this.refresh(); if(!c[prov]) throw new Error('Le compte n’a pas été relié.');
-    if(prov === 'slack') SlackMod.start();
   },
-  async disconnect(prov){ await Remote.req('DELETE', '/conn/' + prov); await this.refresh(); if(prov === 'slack') SlackMod.stop() },
+  async disconnect(prov){ await Remote.req('DELETE', '/conn/' + prov); await this.refresh() },
   lost(e){ if(e && e.status === 428){ this.refresh().then(() => { Shell.refresh() }) } },
 
   /* Bloc ajouté à « Mes connexions » */
@@ -37,7 +36,7 @@ const Apps = {
         : !ready ? `<p class="note">${isAdmin() ? `Renseignez d’abord les identifiants ${name} dans <a href="#/admin/connexions" data-appcfg>Administration → Connexions</a>.` : `${name} n’est pas encore activé : demandez à votre administrateur.`}</p>`
         : `<button class="btn" type="button" data-appon="${prov}">Connecter mon compte ${name}</button>`}
       <div class="err" data-apperr="${prov}"></div></div>`;
-    return row('slack', 'Slack', 'Vos conversations dans le Hub, avec les notifications', !!c.slack, c.slack ? `Compte : <b>${esc(c.slack.name || 'vous')}</b> · espace ${esc(c.slack.team)}` : '', c.slackReady)
+    return row('slack', 'Slack', 'Lu par Mira et par le bouton IA de la saisie des heures (lecture seule)', !!c.slack, c.slack ? `Compte : <b>${esc(c.slack.name || 'vous')}</b> · espace ${esc(c.slack.team)}` : '', c.slackReady)
       + row('notion', 'Notion', 'Lu par Mira pour ses réponses et le point du jour (lecture seule)', !!c.notion, c.notion ? `Espace : <b>${esc(c.notion.workspace)}</b>` : '', c.notionReady);
   },
   wireConn(root, redraw){
@@ -51,93 +50,9 @@ const Apps = {
   /* Contexte ajouté au point du jour de Mira */
   async briefContext(){
     const out = {};
-    if(this.slackOn()) out.slack_non_lus = SlackMod.unread.map(u => ({ conversation:u.name, messages:u.messages.slice(-3).map(m => m.name + ' : ' + m.text.slice(0, 160)) }));
+    if(this.slackOn()){ try{ const r = await Remote.req('GET', '/slack/feed'); out.slack_non_lus = (r.unread || []).slice(0, 12).map(u => ({ conversation:u.name, messages:(u.messages || []).slice(-3).map(m => m.name + ' : ' + String(m.text || '').slice(0, 160)) })) }catch(e){} }
     if(this.notionOn()){ try{ const r = await Remote.req('GET', '/notion/search'); out.notion_pages_modifiees_recemment = r.results.filter(x => Date.now() - new Date(x.edited) < 3 * 864e5).slice(0, 12).map(x => ({ titre:x.title, modifie:x.edited })) }catch(e){} }
     return out;
-  }
-};
-
-/* =========================================================
-   SLACK
-   ========================================================= */
-const SlackMod = {
-  convs:null, teamId:'', cur:null, msgs:[], unread:[], known:new Set(), first:true, _t:null, _c:null,
-  seen(){ return UStore.get('slackSeen', {}) },
-  setSeen(id, ts){ const s = this.seen(); if(!s[id] || ts > s[id]){ s[id] = ts; UStore.set('slackSeen', s) } },
-  start(){ this.stop(); if(!Apps.slackOn()) return; this.first = true; this.known = new Set(); this.poll(); this._t = setInterval(() => this.poll(), 75000) },
-  stop(){ clearInterval(this._t); clearInterval(this._c); this._t = this._c = null; this.unread = []; this.convs = null; this.cur = null; const n = document.getElementById('notifs'); if(n) n.innerHTML = '' },
-  count(){ return this.unread.reduce((s, u) => s + u.messages.length, 0) },
-  async poll(){
-    if(!Apps.slackOn() || document.hidden) return;
-    let r; try{ r = await Remote.req('GET', '/slack/feed') }catch(e){ Apps.lost(e); this.error = e.message; this.first = false; this.renderHome(); return }
-    this.error = (r.errors && r.errors.length) ? r.errors.join(' · ') : ''; this.checked = r.checked; this.total = r.total;
-    this.teamId = r.teamId || this.teamId; const seen = this.seen();
-    this.unread = (r.unread || []).map(u => Object.assign({}, u, { messages:u.messages.filter(m => !(seen[u.id] && m.ts <= seen[u.id])) })).filter(u => u.messages.length && u.id !== this.openId());
-    // on prévient une seule fois par message, et jamais pour ceux déjà en attente à la connexion
-    this.unread.forEach(u => u.messages.forEach(m => { const k = u.id + '|' + m.ts; if(this.known.has(k)) return; this.known.add(k); if(!this.first) this.notify(u, m) })); this.first = false;
-    Shell.refresh(); this.renderHome(); if(location.hash.startsWith('#/slack')) this.paintList();
-  },
-  openId(){ return location.hash.startsWith('#/slack') && this.cur ? this.cur.id : null },
-  notify(u, m){
-    const box = document.getElementById('notifs'); if(!box) return;
-    const el = document.createElement('button'); el.className = 'notif';
-    el.innerHTML = `<img src="${APP_ICON.slack}" alt=""><span><b>${esc(m.name)}${u.kind === 'im' ? '' : ' · ' + esc((u.kind === 'mpim' ? '' : '#') + u.name)}</b><span>${esc(plainMd(m.text).slice(0, 140) || (m.files.length ? 'Fichier partagé' : 'Nouveau message'))}</span></span><i aria-label="Fermer">${ic('x')}</i>`;
-    el.onclick = e => { el.remove(); if(!e.target.closest('i')) location.hash = '#/slack/' + u.id };
-    box.appendChild(el); while(box.children.length > 4) box.firstChild.remove(); setTimeout(() => el.remove(), 12000);
-  },
-  label(c){ return c.kind === 'im' || c.kind === 'mpim' ? esc(c.name) : (c.kind === 'private' ? ic('lock') : '<i class="hash">#</i>') + esc(c.name) },
-  renderHome(){
-    const el = document.getElementById('homeSlack'); if(!el) return;
-    if(!Apps.slackOn()){ el.innerHTML = ''; return }
-    el.innerHTML = `<div class="card infos"><div class="sec-head"><div><div class="eyebrow">Slack</div><h2>Messages non lus</h2></div><a class="btn ghost sm" href="#/slack">Ouvrir Slack</a></div>
-      ${this.unread.length ? this.unread.slice(0, 6).map(u => { const m = u.messages[u.messages.length - 1];
-        return `<a class="ml" href="#/slack/${u.id}"><span class="ml-av">${esc(initials(u.kind === 'im' ? u.name : m.name))}</span><span class="ml-b"><b>${this.label(u)}</b><span>${u.kind === 'im' ? '' : esc(m.name) + ' : '}${esc(plainMd(m.text).slice(0, 120) || 'Fichier partagé')}</span></span><em class="sl-n">${u.messages.length}${u.more ? '+' : ''}</em></a>` }).join('')
-      : `<p class="quiet">${this.first ? 'Chargement…' : 'Aucun nouveau message.'}</p>`}
-      ${this.error ? `<p class="note" style="margin:10px 0 0;color:var(--danger)">Slack n’a pas pu être consulté entièrement : ${esc(this.error)}</p>` : ''}</div>`;
-  },
-  async renderPage(id){
-    Shell.head('Messagerie', 'Slack', Apps.slackOn() ? 'Espace ' + Apps.conn().slack.team + ' · vos conversations, sans quitter le Hub.' : 'Vos conversations Slack dans le Hub.', Apps.slackOn() && this.teamId ? `<a class="btn white sm" href="https://app.slack.com/client/${esc(this.teamId)}" target="_blank" rel="noopener">Ouvrir Slack ${ic('ext')}</a>` : '');
-    const slot = document.getElementById('pageSlot'); clearInterval(this._c);
-    if(!Apps.slackOn()){ slot.innerHTML = `<main class="wrap mod"><div class="card pad">${Apps.cta('slack', 'Pour lire vos conversations et y répondre depuis le Hub.')}</div><p class="note" style="margin-top:14px">Slack n’autorise pas l’affichage de son application à l’intérieur d’un autre site : le Hub affiche donc vos conversations lui-même, à partir de votre compte.</p></main>`;
-      slot.querySelectorAll('[data-openconn]').forEach(b => b.onclick = () => Connexions.open()); return }
-    slot.innerHTML = `<main class="sl"><aside class="sl-list" id="slList"><div class="empty"><span class="dots"><i></i><i></i><i></i></span></div></aside>
-      <section class="sl-main" id="slMain"><div class="empty" style="margin:auto">Choisissez une conversation.</div></section></main>`;
-    try{ if(!this.convs){ const r = await Remote.req('GET', '/slack/convs'); this.convs = r.convs; this.teamId = r.teamId } }
-    catch(e){ Apps.lost(e); document.getElementById('slList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return }
-    if(!location.hash.startsWith('#/slack')) return;
-    this.cur = this.convs.find(c => c.id === id) || (id ? null : (this.unread[0] && this.convs.find(c => c.id === this.unread[0].id)) || this.convs[0]) || null;
-    this.paintList(); if(this.cur) this.openConv();
-  },
-  paintList(){
-    const el = document.getElementById('slList'); if(!el || !this.convs) return;
-    const un = {}; this.unread.forEach(u => un[u.id] = u.messages.length);
-    const grp = (title, list) => list.length ? `<h4>${title}</h4>` + list.map(c => `<a class="sl-c ${this.cur && this.cur.id === c.id ? 'on' : ''} ${un[c.id] ? 'un' : ''}" href="#/slack/${c.id}"><span>${this.label(c)}</span>${un[c.id] ? `<em>${un[c.id]}</em>` : ''}</a>`).join('') : '';
-    el.innerHTML = grp('Messages directs', this.convs.filter(c => c.kind === 'im' || c.kind === 'mpim')) + grp('Canaux', this.convs.filter(c => c.kind === 'channel' || c.kind === 'private')) || '<div class="empty">Aucune conversation.</div>';
-  },
-  async openConv(){
-    const c = this.cur, el = document.getElementById('slMain');
-    el.innerHTML = `<div class="sl-head"><b>${this.label(c)}</b><span class="spacer"></span><button class="btn ghost sm" id="slAsk">${ic('spark')} Demander à Mira</button><a class="btn ghost sm" href="https://app.slack.com/client/${esc(this.teamId)}/${esc(c.id)}" target="_blank" rel="noopener">Dans Slack ${ic('ext')}</a></div>
-      <div class="sl-msgs" id="slMsgs"><div class="empty"><span class="dots"><i></i><i></i><i></i></span></div></div>
-      <form class="sl-form" id="slForm"><textarea id="slInput" rows="1" placeholder="Écrire dans ${esc(c.name)}…"></textarea><button class="mira-send" title="Envoyer">${ic('send')}</button></form>`;
-    document.getElementById('slAsk').onclick = () => Mira.open('Résume-moi cette conversation Slack et dis-moi ce que je dois faire : ');
-    const inp = document.getElementById('slInput');
-    inp.onkeydown = e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); document.getElementById('slForm').requestSubmit() } };
-    document.getElementById('slForm').onsubmit = async e => { e.preventDefault(); const text = inp.value.trim(); if(!text) return; inp.disabled = true;
-      try{ await Remote.req('POST', '/slack/send', { channel:c.id, text }); inp.value = ''; await this.loadMsgs(true) }catch(err){ toast('Message non envoyé : ' + err.message); Apps.lost(err) }
-      inp.disabled = false; inp.focus() };
-    await this.loadMsgs(true);
-    clearInterval(this._c); this._c = setInterval(() => { if(this.openId() === c.id && !document.hidden) this.loadMsgs(false); else if(!location.hash.startsWith('#/slack')) clearInterval(this._c) }, 15000);
-  },
-  async loadMsgs(scroll){
-    const c = this.cur, box = document.getElementById('slMsgs'); if(!c || !box) return;
-    let r; try{ r = await Remote.req('GET', '/slack/history?channel=' + encodeURIComponent(c.id)) }catch(e){ Apps.lost(e); if(scroll) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return }
-    if(this.cur !== c || !box.isConnected) return;
-    const sig = r.messages.length + ':' + (r.messages.length ? r.messages[r.messages.length - 1].ts : ''); if(!scroll && sig === this._sig) return; this._sig = sig;
-    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80; let day = '';
-    box.innerHTML = r.messages.map(m => { const d = new Date(+m.ts * 1000), dk = d.toDateString(), sep = dk !== day ? `<div class="sl-day"><span>${sameDay(d, new Date()) ? 'Aujourd’hui' : d.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' })}</span></div>` : ''; day = dk;
-      return sep + `<div class="sl-m ${m.mine ? 'mine' : ''}"><span class="ml-av">${esc(initials(m.name))}</span><div><p class="sl-who"><b>${esc(m.name)}</b><time>${d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' })}</time></p><div class="sl-t">${mdInline(m.text)}${m.files.map(f => `<span class="sl-f">${ic('file')} ${esc(f)}</span>`).join('')}${m.thread ? `<span class="sl-th">${m.thread} réponse${m.thread > 1 ? 's' : ''} dans le fil</span>` : ''}</div></div></div>` }).join('') || '<div class="empty">Aucun message pour le moment.</div>';
-    if(scroll || near) box.scrollTop = box.scrollHeight;
-    if(r.messages.length){ this.setSeen(c.id, r.messages[r.messages.length - 1].ts); this.unread = this.unread.filter(u => u.id !== c.id); this.paintList(); Shell.refresh() }
   }
 };
 

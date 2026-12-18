@@ -190,7 +190,6 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
 }
 </style>
 <link rel="stylesheet" href="hub.css">
-<link rel="stylesheet" href="hub-espace.css">
 <link rel="stylesheet" href="hub-temps.css">
 <link rel="stylesheet" href="hub-theme.css">
 </head>
@@ -229,8 +228,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
 <!-- ================= APP ================= -->
 <div id="app" class="hidden">
   <header class="nav" id="nav">
-    <button class="nav-apps" id="navApps" title="Toutes les applications" aria-label="Toutes les applications"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
-    <a class="nav-brand" href="#/" aria-label="Accueil du Hub"><svg data-logo viewBox="0 0 311.4 99.2"></svg></a>
+    <span class="nav-brand" aria-label="Lewys"><svg data-logo viewBox="0 0 311.4 99.2"></svg></span>
+    <button class="nav-apps" id="navApps" title="Retour au menu" aria-label="Retour au menu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
     <span class="nav-sep"></span>
     <div class="nav-app" id="navApp"></div>
     <nav class="nav-menu" id="navMenu" aria-label="Menu de l’application"></nav>
@@ -286,9 +285,6 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--electrik);cursor:
 <script src="hub-mira.js"></script>
 <script src="hub-modules.js"></script>
 <script src="hub-apps.js"></script>
-<script src="hub-mail.js"></script>
-<script src="hub-espace.js"></script>
-<script src="hub-espace-db.js"></script>
 <script src="hub-auth.js"></script>
 <script src="hub-temps.js"></script>
 
@@ -336,7 +332,7 @@ const TOOLS_VERSION = 9;
 const ALL = ['Revenue manager','Commercial','Communication'];
 /* Catégories (ordre d'affichage + couleur des tuiles) */
 const VOLETS = [
-  {name:'Au quotidien',        color:'#3721CA', soft:'#EEF0FE', fg:'#FFFFFF', desc:'Agenda, messagerie, espaces partagés'},
+  {name:'Au quotidien',        color:'#3721CA', soft:'#EEF0FE', fg:'#FFFFFF', desc:'Agenda, actualités, assistante IA'},
   {name:'Revenue Management',  color:'#ADB7F9', soft:'#F1F3FE', fg:'#3721CA', desc:'Pilotage tarifaire & performance'},
   {name:'Pilotage & gestion',  color:'#2E2E30', soft:'#EFEFF2', fg:'#FFFFFF', desc:'Finances, commercial & organisation'},
   {name:'Marketing',           color:'#B28958', soft:'#F7F1EA', fg:'#FFFFFF', desc:'Contenus, visuels & site'},
@@ -603,11 +599,11 @@ function renderHome(){
   $('#pageSlot').innerHTML = `
   <main class="wrap launch">
     <div class="launch-card" id="homeApps"></div>
-    <div class="home-row"><section id="homeTemps"></section><section id="homeInfos"></section><section id="homeSlack"></section></div>
+    <div class="home-row"><section id="homeTemps"></section><section id="homeInfos"></section></div>
     <section class="block" id="homePress"></section>
   </main>`;
   Launcher.paint($('#homeApps'), $('#appQ'));
-  Temps.renderHome(); Infos.renderHome(); SlackMod.renderHome(); Press.renderTeaser();
+  Temps.renderHome(); Infos.renderHome(); Press.renderTeaser();
 }
 
 /* ---------- Ouverture d'un outil ---------- */
@@ -791,7 +787,7 @@ function adminTools(){
       <td class="c"><select class="input" style="padding:6px 8px;width:auto" data-mode="${t.id}"><option value="embed" ${t.mode==='embed'?'selected':''}>Intégré</option><option value="tab" ${t.mode==='tab'?'selected':''}>Onglet</option></select></td>
       <td style="white-space:nowrap;text-align:right"><button class="btn ghost sm" data-edit="${t.id}">Modifier</button> <button class="btn danger sm" data-tdel="${t.id}">✕</button></td></tr>`).join('')}
     </tbody></table></div>
-    <p class="note" style="margin-top:14px">« Temps & rentabilité », Mails, Slack, Infos & agenda, l’Espace LEWYS et la revue de presse font partie du Hub : ils n’apparaissent pas ici. Les droits de « Temps & rentabilité » se règlent dans l’outil (onglet Réglages).</p>
+    <p class="note" style="margin-top:14px">« Temps & rentabilité », Infos & agenda, la revue de presse et Mira font partie du Hub : ils n’apparaissent pas ici. Les droits de « Temps & rentabilité » se règlent dans l’outil (onglet Réglages).</p>
     ${arch.length?`<h3 style="font-size:15px;margin:22px 0 6px">Outils retirés lors de la refonte</h3><p class="note" style="margin:0 0 8px">Conservés au cas où : un clic les remet dans le Hub, avec leurs anciens droits.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${arch.map((t,i)=>`<button class="btn ghost sm" data-restore="${i}">${ic('plus')} ${esc(t.name)}</button>`).join('')}</div>`:''}`;
   P.querySelectorAll('[data-perm]').forEach(c=>c.onchange=()=>{const t=DB.tools.find(x=>x.id===c.dataset.perm); t.roles=t.roles||[];
@@ -917,16 +913,12 @@ function route(){
   }
   Shell.onRoute();
   if(tool && !DriveModule.handles(tool)){ showViewer(tool); return }
-  hideViewer(); if(!((h[0]==='espace'||h[0]==='perso') && Espace.cur && Espace.cur.id===(decodeURIComponent(h[1]||'')||Espace.defaultPage(h[0]==='espace'?'shared':'me')) && document.getElementById('esPage'))) window.scrollTo(0,0);
+  hideViewer(); window.scrollTo(0,0);
   if(tool){ document.title=tool.name+' · Lewys Hub'; DriveModule.render(tool) }
   else if(h[0]==='admin'){ renderAdmin(h[1]); if(Remote.on) Remote.freshen().then(ch=>{ const n=location.hash.replace(/^#\/?/,'').split('/'); if(ch && n[0]==='admin' && !$('#modalSlot').innerHTML) renderAdmin(n[1]) }) }
   else if(h[0]==='infos'){ document.title='Infos & agenda · Lewys Hub'; Infos.renderPage() }
-  else if(h[0]==='mails'){ document.title='Mails · Lewys Hub'; MailMod.renderPage(h[1]) }
-  else if(h[0]==='slack'){ document.title='Slack · Lewys Hub'; SlackMod.renderPage(h[1]) }
   else if(h[0]==='presse'){ document.title='Revue de presse · Lewys Hub'; Press.renderPage() }
   else if(h[0]==='temps'){ document.title='Temps & rentabilité · Lewys Hub'; Temps.route(h.slice(1)) }
-  else if(h[0]==='espace'){ Espace.route('shared', h.slice(1)); return }
-  else if(h[0]==='perso'){ Espace.route('me', h.slice(1)); return }
   else renderHome();
 }
 window.addEventListener('hashchange',route);
